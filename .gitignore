@@ -1,0 +1,17 @@
+# Login secrets: never commit
+config/secrets.toml
+
+# Local database and price history
+data/
+*.db
+*.sqlite
+*.sqlite3
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+
+.DS_Store

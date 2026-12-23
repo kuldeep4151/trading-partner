@@ -1,0 +1,59 @@
+# Rule and risk settings for the trading guide.
+#
+# These are the build spec's untested starting values. The backtest (stage 2)
+# judges them. Change a value here, never in the code. How unclear rules were
+# read is recorded in docs/decisions.md.
+
+[data]
+# "sample" for made-up candles, "live" for Angel One data (stage 4).
+mode = "sample"
+# Price step used when a share's own tick size is not known yet. Stage 2 reads
+# each share's tick size from Angel One's instrument list instead.
+default_tick_size = 0.05
+
+[levels]
+# Support and resistance come from the 40 completed candles before the signal day.
+lookback_days = 40
+# A swing high (or low) counts as a touch once the next day's candle has closed.
+min_touches = 2
+# All touches in one level lie within this percentage of one another.
+touch_tolerance_pct = 1.0
+
+[breakout]
+enabled = true
+min_volume_ratio = 1.5            # breakout-day volume vs the average of the days before it
+volume_average_days = 20
+rsi_period = 14
+rsi_max = 70                      # RSI must be below this
+trend_average_days = 10           # close must be above this moving average (includes the day)
+stop_below_resistance_pct = 1.5
+cancel_if_stop_hit_first = false
+
+[hammer]
+enabled = true
+min_lower_wick_to_body = 2.0
+max_upper_wick_to_body = 1.0
+max_distance_from_support_pct = 1.0   # the hammer's low must be this close to support
+stop_below_low_pct = 0.1              # "just below the hammer's low"
+cancel_if_stop_hit_first = true
+
+[entry]
+# Buy only when price goes above the trigger, and no more than this above it.
+max_above_trigger_pct = 0.4
+# The trigger stays valid for this many trading days after the signal candle.
+valid_days = 3
+
+[exit]
+target_risk_multiple = 2.0
+max_holding_days = 10
+
+[risk]
+# Rupees. Quantity is sized so that the loss at the stop, if bought at the
+# highest allowed price, is never above risk_per_trade (before charges).
+risk_per_trade = 500
+# Today's losses plus the risk on all open trades, including a new one.
+daily_loss_limit = 1000
+# Pause everything at this cumulative loss until reviewed.
+total_loss_stop = 2000
+# Most money put into one trade. It can only reduce a quantity, never raise it.
+money_per_trade = 5000

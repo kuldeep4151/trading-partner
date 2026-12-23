@@ -1,0 +1,122 @@
+"""Hand-built candles and settings for tests. All prices are made up."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from tradeguide.candles import validate
+from tradeguide.levels import Level
+from tradeguide.patterns import Signal
+
+BASE_VOLUME = 100_000
+
+# The build spec's starting values, with ₹5,000 money per trade, pinned here so
+# that editing config/settings.toml never changes what a test expects.
+SPEC_VALUES = {
+    "data": {"mode": "sample", "default_tick_size": 0.05},
+    "levels": {"lookback_days": 40, "min_touches": 2, "touch_tolerance_pct": 1.0},
+    "breakout": {
+        "enabled": True,
+        "min_volume_ratio": 1.5,
+        "volume_average_days": 20,
+        "rsi_period": 14,
+        "rsi_max": 70,
+        "trend_average_days": 10,
+        "stop_below_resistance_pct": 1.5,
+        "cancel_if_stop_hit_first": False,
+    },
+    "hammer": {
+        "enabled": True,
+        "min_lower_wick_to_body": 2.0,
+        "max_upper_wick_to_body": 1.0,
+        "max_distance_from_support_pct": 1.0,
+        "stop_below_low_pct": 0.1,
+        "cancel_if_stop_hit_first": True,
+    },
+    "entry": {"max_above_trigger_pct": 0.4, "valid_days": 3},
+    "exit": {"target_risk_multiple": 2.0, "max_holding_days": 10},
+    "risk": {"risk_per_trade": 500, "daily_loss_limit": 1000, "total_loss_stop": 2000, "money_per_trade": 5000},
+}
+
+
+def path(start: float, *points: float, steps: int) -> list[float]:
+    """Closes moving in straight lines from start through each point, `steps` days per line."""
+    closes = [float(start)]
+    for end in points:
+        closes.extend(np.linspace(closes[-1], end, steps + 1)[1:].tolist())
+    return closes
+
+
+def candles_from_closes(closes: list[float], volume: float = BASE_VOLUME, spread: float = 0.5) -> pd.DataFrame:
+    """Daily candles that follow `closes`.
+
+    Each day opens 30% of the way from the previous close to its own close, and
+    the high and low sit `spread` beyond the body, so a peak close makes a clean
+    swing high and a bottom close a clean swing low.
+    """
+    rows = []
+    prev = closes[0]
+    for date, close in zip(pd.bdate_range("2026-01-01", periods=len(closes)), closes):
+        open_ = prev + 0.3 * (close - prev)
+        rows.append(
+            {
+                "date": date,
+                "open": round(open_, 2),
+                "high": round(max(open_, close) + spread, 2),
+                "low": round(min(open_, close) - spread, 2),
+                "close": round(close, 2),
+                "volume": volume,
+            }
+        )
+        prev = close
+    return validate(pd.DataFrame(rows))
+
+
+def with_candle(candles: pd.DataFrame, i: int, **values: float) -> pd.DataFrame:
+    """A copy of candles with day i changed."""
+    changed = candles.copy()
+    row = changed.index[i]
+    for key, value in values.items():
+        changed.loc[row, key] = value
+    return validate(changed)
+
+
+def breakout_candles(**breakout_day: float) -> pd.DataFrame:
+    """Swing highs at 100.00 and 99.70 make resistance at 100.00; day 43 closes at 101.00."""
+    closes = path(92, 96, 90, 99.5, 93, 99.2, 94, 97, steps=6)
+    values = dict(open=97.4, high=101.3, low=97.2, close=101.0, volume=250_000)
+    values.update(breakout_day)
+    return with_candle(candles_from_closes(closes + [101.0]), -1, **values)
+
+
+def hammer_candles(**hammer_day: float) -> pd.DataFrame:
+    """Swing lows at 90.00 and 90.50 make support at 90.00; day 43 is a hammer with its low at 90.30."""
+    closes = path(100, 95, 98, 90.5, 96, 91, 97, 91.6, steps=6)
+    values = dict(open=91.2, high=91.7, low=90.3, close=91.5)
+    values.update(hammer_day)
+    return with_candle(candles_from_closes(closes + [91.5]), -1, **values)
+
+
+def make_signal(
+    trigger: float = 100.0,
+    max_buy: float = 100.4,
+    stop: float = 98.0,
+    cancel_if_stop_hit_first: bool = False,
+) -> Signal:
+    level = Level("resistance", 99.0, (pd.Timestamp("2026-01-05"), pd.Timestamp("2026-01-20")))
+    return Signal(
+        symbol="TEST",
+        pattern="hammer" if cancel_if_stop_hit_first else "breakout",
+        signal_date=pd.Timestamp("2026-02-02"),
+        level=level,
+        trigger=trigger,
+        max_buy=max_buy,
+        stop=stop,
+        quantity=10,
+        planned_loss=24.0,
+        tick_size=0.05,
+        cancel_if_stop_hit_first=cancel_if_stop_hit_first,
+        checks=(),
+        disproved_if="",
+    )
