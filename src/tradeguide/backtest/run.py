@@ -12,12 +12,13 @@ import hashlib
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date
+from typing import Callable
 
 import pandas as pd
 
 from ..data.history import Series
 from ..engine import scan_history
-from ..patterns import BREAKOUT, HAMMER
+from ..patterns import BREAKOUT, HAMMER, Signal
 from ..risk import rupees
 from ..settings import Settings
 from .metrics import IndexHold, Summary, index_hold, summarize
@@ -67,7 +68,9 @@ def run_backtest(
     index_candles: pd.DataFrame | None,
     label: str,
     final: bool = False,
+    allow: Callable[[Signal], bool] | None = None,
 ) -> BacktestResult:
+    """`allow`, when given, is an extra filter: signals it rejects are ignored (used by studies)."""
     outcomes: list[Outcome] = []
     last_dates = []
     for symbol in sorted(series):
@@ -80,7 +83,7 @@ def run_backtest(
         last_dates.append(candles["date"].iloc[-1].date())
         position = {d: i for i, d in enumerate(candles["date"])}
         for signal in scan_history(candles, settings, symbol, s.tick_size):
-            if signal.ok and signal.signal_date >= pd.Timestamp(start):
+            if signal.ok and signal.signal_date >= pd.Timestamp(start) and (allow is None or allow(signal)):
                 outcomes.append(simulate_signal(signal, candles, position[signal.signal_date], settings))
 
     rules = {}

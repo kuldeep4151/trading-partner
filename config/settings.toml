@@ -90,3 +90,20 @@ min_trades = 100
 # Worst fall from a peak in cumulative profit, in rupees, that you accept.
 # NOT SET (0): no rule can pass until you choose this number.
 max_drawdown = 0
+
+[tax]
+# Today's rules for listed shares and equity funds (Finance (No. 2) Act 2024),
+# from secondary tax guides checked 2026-12-24; Section 74 from incometaxindia.gov.in.
+# Applied to every year of a backtest. Surcharge is not modelled.
+stcg_pct = 20                 # held 12 months or less (Section 111A)
+ltcg_pct = 12.5               # held more than 12 months (Section 112A) ...
+ltcg_exemption = 125000       # ... on gains above this, each financial year
+cess_pct = 4                  # health and education cess on the tax
+loss_carry_years = 8          # capital losses carry forward this many years
+
+[benchmark]
+# Holding the Nifty 50 through an index fund. UTI Nifty 50 Index Fund, direct
+# plan, "Daily TER" 0.22% (utimf.com, data as on 2026-11-30).
+index_fund_expense_pct = 0.22
+# Studies only: new buys allowed while the Nifty 50 closes above this average.
+trend_filter_days = 200

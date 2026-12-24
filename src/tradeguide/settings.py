@@ -101,6 +101,21 @@ class BacktestSettings:
 
 
 @dataclass(frozen=True)
+class TaxSettings:
+    stcg_pct: float
+    ltcg_pct: float
+    ltcg_exemption: float
+    cess_pct: float
+    loss_carry_years: int
+
+
+@dataclass(frozen=True)
+class BenchmarkSettings:
+    index_fund_expense_pct: float
+    trend_filter_days: int
+
+
+@dataclass(frozen=True)
 class Settings:
     data: DataSettings
     levels: LevelSettings
@@ -111,6 +126,8 @@ class Settings:
     risk: RiskSettings
     costs: CostSettings
     backtest: BacktestSettings
+    tax: TaxSettings
+    benchmark: BenchmarkSettings
 
 
 _SECTIONS = {f.name: get_type_hints(Settings)[f.name] for f in fields(Settings)}
