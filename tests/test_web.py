@@ -300,3 +300,44 @@ def test_bad_requests_get_a_plain_error(server):
     status, _, body = call(server, "/api/bought", {"id": "nope", "price": 1, "quantity": 1})
     assert status == 400 and "not on the screen" in json.loads(body)["error"]
 
+
+
+# --- momentum page ---------------------------------------------------------------
+
+
+def test_momentum_page_is_served_and_linked_from_both_screens(server):
+    status, _, body = call(server, "/momentum")
+    assert status == 200 and b"Momentum (monthly)" in body
+    for page in ("/", "/detail"):
+        assert b'href="/momentum"' in call(server, page)[2]
+    status, _, body = call(server, "/api/momentum")
+    data = json.loads(body)
+    assert status == 200 and data["instructions"] == [] and data["mode"] == "SAMPLE DATA"
+
+
+def test_momentum_gives_no_instructions_until_it_passes_and_its_capital_is_set(settings, tmp_path, clock):
+    from dataclasses import replace
+
+    from tradeguide.web.momentum import momentum_view
+
+    now = clock()
+    record = tmp_path / "momentum-final-test.json"
+    summary = tmp_path / "summary.json"
+    view = lambda s: momentum_view(s, now, sample=False, final_record=record, summary=summary)
+    assert view(settings)["status"]["kind"] == "info"  # not tested yet
+    record.write_text('{"data_through": "2026-12-23", "passed": {"momentum-D": false}}')
+    assert view(settings)["status"]["kind"] == "blocked"
+    record.write_text('{"data_through": "2026-12-23", "passed": {"momentum-D": true}}')
+    assert view(settings)["status"]["kind"] == "blocked"  # capital still a placeholder
+    real = replace(settings, momentum=replace(settings.momentum, capital_is_placeholder=False))
+    ready = view(real)
+    assert ready["status"]["kind"] == "ready" and ready["instructions"] == []  # live prices come in stage 4
+
+
+def test_next_rebalance_is_the_last_weekday_of_the_month():
+    from datetime import date
+
+    from tradeguide.web.momentum import last_weekday_of_month
+
+    assert last_weekday_of_month(date(2026, 5, 10)) == date(2026, 5, 29)  # 31 May 2026 is a Sunday
+    assert last_weekday_of_month(date(2026, 12, 1)) == date(2026, 12, 31)

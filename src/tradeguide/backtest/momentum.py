@@ -40,7 +40,7 @@ from ..momentum import (
     scores,
 )
 from ..risk import rupees
-from ..settings import Settings, load_settings
+from ..settings import PROJECT_ROOT, Settings, load_settings
 from .__main__ import _write
 from .costs import Charges, buy_fill, one_side_charges, sell_fill
 from .run import _as_known_before
@@ -334,6 +334,43 @@ def yearly(equity: pd.Series, capital: float) -> dict[int, float]:
     return out
 
 
+def monthly_returns(equity: pd.Series) -> pd.Series:
+    """Month-end to month-end returns of an equity curve (the first month from the starting value)."""
+    ends = equity.groupby([equity.index.year, equity.index.month]).last()
+    return ends.pct_change().dropna()
+
+
+def statistics(run: Run, fund_equity: pd.Series) -> dict:
+    """Information only, not judged: Sharpe of monthly returns (no risk-free rate), Calmar, correlation with the index."""
+    months = monthly_returns(run.equity)
+    index_months = monthly_returns(fund_equity.loc[run.equity.index[0] :])
+    both = pd.concat([months, index_months], axis=1, join="inner")
+    years = (run.equity.index[-1] - run.equity.index[0]).days / 365.25
+    cagr = (run.final_value / run.capital) ** (1 / years) - 1 if run.final_value > 0 else math.nan
+    _, fall_pct = worst_fall(run.equity)
+    return {
+        "months": int(len(months)),
+        "sharpe": float(months.mean() / months.std(ddof=1) * math.sqrt(12)) if len(months) > 1 else math.nan,
+        "calmar": float(cagr * 100 / fall_pct) if fall_pct > 0 else math.nan,
+        "correlation": float(both.iloc[:, 0].corr(both.iloc[:, 1])) if len(both) > 2 else math.nan,
+    }
+
+
+def pass_rule(run: Run, fund_equity: pd.Series, settings: Settings) -> list[tuple[str, bool, str]]:
+    """Your pass rule for monthly momentum (docs/decisions.md): months, completed trades, profit, worst fall."""
+    m = settings.momentum
+    stats = statistics(run, fund_equity)
+    _, fall_pct = worst_fall(run.equity)
+    _, index_fall = worst_fall(fund_equity.loc[run.equity.index[0] :])
+    return [
+        ("Monthly returns", stats["months"] >= m.min_monthly_returns, f"{stats['months']} (needs {m.min_monthly_returns})"),
+        ("Completed trades", run.completed_trades >= m.min_completed_trades,
+         f"{run.completed_trades} (needs {m.min_completed_trades})"),
+        ("Profit after all costs", run.final_value > run.capital, f"{rupees(run.final_value - run.capital)} before tax"),
+        ("Worst fall", fall_pct <= index_fall, f"{fall_pct:.1f}% (needs no worse than the index fund's {index_fall:.1f}%)"),
+    ]
+
+
 def fund_after_tax(fund: IndexFund, capital: float, settings: Settings) -> tuple[float, float]:
     gain = capital * (fund.growth - 1)
     tax = sum(y.tax for y in tax_by_year({financial_year(fund.last_day): (0.0, gain)}, settings.tax))
@@ -399,9 +436,25 @@ def render(runs: dict[tuple[str, str], Run], fund: IndexFund, fund_equity: pd.Se
             f"{'yes' if run.after_tax > fund_after else 'no'} | "
             f"{', '.join(str(d) for d in run.pauses) or 'none'} |")
     add("")
-    add(f"At these rates, the four untouched years (2023 onward) would give far fewer than "
-        f"{settings.backtest.min_trades} completed trades, so momentum is likely to fail the spec's trade count "
-        "whatever its returns. That rule is yours to keep or adapt for a monthly strategy.")
+    add(f"Your pass rule for monthly momentum (docs/decisions.md) replaces the {settings.backtest.min_trades}-trade "
+        f"count: at least {m.min_monthly_returns} monthly returns and {m.min_completed_trades} completed trades on the "
+        "untouched data, a profit after costs, and a worst fall no worse than the index fund's. Preview on the "
+        "development period, with the ratios that are reported but not judged:")
+    add("")
+    add("| Strategy | Monthly returns | Completed trades | Profit | Worst fall | Would pass | Sharpe | Calmar | Correlation with the Nifty 50 |")
+    add("| --- | ---: | ---: | --- | --- | --- | ---: | ---: | ---: |")
+    for key in _history_keys(runs):
+        rule = pass_rule(runs[key], fund_equity, settings)
+        st = statistics(runs[key], fund_equity)
+        cells = " | ".join(("pass" if ok else "FAIL") + f" ({detail.split(' (')[0]})" for _, ok, detail in rule)
+        add(f"| {_label(key)} | {cells} | {'yes' if all(ok for _, ok, _ in rule) else 'no'} | "
+            f"{st['sharpe']:.2f} | {st['calmar']:.2f} | {st['correlation']:.2f} |")
+    fund_run_stats = _fund_statistics(fund_equity)
+    add(f"| Nifty 50 index fund | {fund_run_stats['months']} | | | | | {fund_run_stats['sharpe']:.2f} | "
+        f"{fund_run_stats['calmar']:.2f} | 1.00 |")
+    add("")
+    add("Sharpe uses no risk-free rate, because idle cash earns 0% here; that understates strategies that hold cash, "
+        "such as D.")
     add("")
 
     add("## Yearly returns (point-in-time membership)")
@@ -472,6 +525,15 @@ def render(runs: dict[tuple[str, str], Run], fund: IndexFund, fund_equity: pd.Se
     return "\n".join(lines)
 
 
+def _fund_statistics(fund_equity: pd.Series) -> dict:
+    months = monthly_returns(fund_equity)
+    years = (fund_equity.index[-1] - fund_equity.index[0]).days / 365.25
+    cagr = (fund_equity.iloc[-1] / fund_equity.iloc[0]) ** (1 / years) - 1
+    _, fall_pct = worst_fall(fund_equity)
+    return {"months": int(len(months)), "sharpe": float(months.mean() / months.std(ddof=1) * math.sqrt(12)),
+            "calmar": float(cagr * 100 / fall_pct)}
+
+
 def _history_keys(runs) -> list:
     return [k for k in runs if k[1] == "history"]
 
@@ -538,11 +600,131 @@ def membership_checks(membership: Membership, today: set[str], closes: pd.DataFr
     return {"months": len(ends), "all_50": not not_50, "not_50": not_50, "tracking": tracking}
 
 
-def main() -> int:
+FINAL_RECORD = PROJECT_ROOT / "reports" / "momentum-final-test.json"
+
+
+SUMMARY = PROJECT_ROOT / "reports" / "momentum-summary.json"
+
+
+def _write_summary(run: Run, fund_equity: pd.Series, fund: IndexFund, settings: Settings) -> None:
+    """Key figures of the main version for the momentum page of the screens."""
+    import json
+
+    years = (run.equity.index[-1] - run.equity.index[0]).days / 365.25
+    value, tax = fund_after_tax(fund, settings.momentum.capital, settings)
+    stats = statistics(run, fund_equity)
+    SUMMARY.parent.mkdir(mode=0o700, exist_ok=True)
+    SUMMARY.write_text(json.dumps({
+        "period": f"{run.equity.index[0].date()} to {run.equity.index[-1].date()} (development, not the final test)",
+        "yearly_after_tax_pct": round(((run.after_tax / run.capital) ** (1 / years) - 1) * 100, 1),
+        "index_yearly_after_tax_pct": round((((value - tax) / settings.momentum.capital) ** (1 / years) - 1) * 100, 1),
+        "worst_fall_pct": round(worst_fall(run.equity)[1], 1),
+        "index_worst_fall_pct": round(worst_fall(fund_equity)[1], 1),
+        "average_in_shares_pct": round(float((run.invested / run.equity).mean() * 100)),
+        "sharpe": round(stats["sharpe"], 2),
+        "completed_trades_a_year": round(run.completed_trades / years, 1),
+    }, indent=2) + "\n")
+
+
+def build_panel(series: dict[str, Series], index: pd.DataFrame, cut: date | None):
+    """Opens and closes for every share on the index's trading days, cut before `cut` when given."""
+    calendar = pd.DatetimeIndex(index["date"])
+    opens = pd.DataFrame(index=calendar)
+    closes = pd.DataFrame(index=calendar)
+    for symbol, s in sorted(series.items()):
+        candles = (_as_known_before(s.candles, s, cut) if cut else s.candles).set_index("date")
+        opens[symbol] = candles["open"].reindex(calendar)
+        closes[symbol] = candles["close"].reindex(calendar).ffill(limit=5)
+    return opens, closes
+
+
+def fund_curve(index: pd.DataFrame, first_day: date, settings: Settings) -> pd.Series:
+    rows = index[index["date"] >= pd.Timestamp(first_day)]
+    fee = (1 - settings.benchmark.index_fund_expense_pct / 100) ** ((rows["date"] - rows["date"].iloc[0]).dt.days / 365)
+    return pd.Series((rows["close"] / rows["open"].iloc[0] * fee * settings.momentum.capital).to_numpy(),
+                     index=pd.DatetimeIndex(rows["date"]))
+
+
+def coverage_gaps(membership: Membership, closes: pd.DataFrame, start: date) -> dict[str, int]:
+    """Members on month-ends from `start` that have no price that day, with how many month-ends each."""
+    days = list(closes.index)
+    gaps: Counter = Counter()
+    for k in range(len(days) - 1):
+        if days[k].month != days[k + 1].month and days[k].date() >= start:
+            for symbol in membership.on(days[k].date()):
+                if symbol not in closes.columns or math.isnan(closes[symbol].iloc[k]):
+                    gaps[symbol] += 1
+    return dict(gaps)
+
+
+def final_test(again: bool, allow_gaps: set[str]) -> int:
+    """The one final test: D with the risk pause, from the holdout start to the end of the data."""
+    import json
+
     settings = load_settings()
+    if FINAL_RECORD.exists() and not again:
+        record = json.loads(FINAL_RECORD.read_text())
+        print(f"The momentum final test already ran (data up to {record['data_through']}). Running it again after "
+              "changing anything means the data is no longer untouched. Add --again only if you accept that.")
+        return 1
+    b = settings.backtest
+    today = {w.symbol for w in load_watchlist()}
+    membership = load_membership(today)
+    store = Store()
+    index = load_index(store).reset_index(drop=True)
+    ever = membership.ever(settings.data.history_start, index["date"].iloc[-1].date())
+    series, kept_gaps, no_data = load_universe(store, ever | today, load_actions())
+    opens, closes = build_panel(series, index, None)
+    gaps = coverage_gaps(membership, closes, b.holdout_start)
+    blocking = {s: n for s, n in gaps.items() if s not in allow_gaps}
+    if blocking:
+        print("Some members of the untouched period have no prices, so the test would not see them:")
+        for symbol, months in sorted(blocking.items()):
+            print(f"  {symbol}: {months} month-ends")
+        print("Fetch them first: python -m tradeguide.data fetch --former-members --for-final-test")
+        print("Members with no Angel One data at all can be accepted with --allow-gap SYMBOL.")
+        return 1
+    ticks = {symbol: s.tick_size for symbol, s in series.items()}
+    run = simulate(MANAGED, "history", opens, closes, index["close"].to_numpy(dtype=float), membership.on, ticks,
+                   settings, b.holdout_start, pause=True)
+    first_day = run.equity.index[0].date()
+    fund_equity = fund_curve(index, first_day, settings)
+    fund = index_fund(index, first_day, index["date"].iloc[-1].date() + pd.Timedelta(days=1),
+                      settings.benchmark.index_fund_expense_pct)
+    rule = pass_rule(run, fund_equity, settings)
+    stats = statistics(run, fund_equity)
+    fund_value, fund_tax = fund_after_tax(fund, settings.momentum.capital, settings)
+    passed = all(ok for _, ok, _ in rule)
+    lines = ["# Momentum D: the one final test", "",
+             f"Untouched period: first trades {first_day}, data up to {run.equity.index[-1].date()}. "
+             f"D with the risk pause, rules exactly as committed. {'PASS' if passed else 'FAIL'}.", ""]
+    lines += [f"- {'pass' if ok else 'FAIL'}  {name}: {detail}" for name, ok, detail in rule]
+    lines += ["", f"After tax: {rupees(run.after_tax)} against the index fund's {rupees(fund_value - fund_tax)} from "
+              f"{rupees(settings.momentum.capital)}. Sharpe {stats['sharpe']:.2f}, Calmar {stats['calmar']:.2f}, "
+              f"correlation with the Nifty 50 {stats['correlation']:.2f}. Risk pauses: "
+              f"{', '.join(str(d) for d in run.pauses) or 'none'}.",
+              f"Members accepted without data: {', '.join(sorted(allow_gaps & set(gaps))) or 'none'}."]
+    _write("\n".join(lines), "momentum-final.md")
+    FINAL_RECORD.write_text(json.dumps({"data_through": str(run.equity.index[-1].date()), "passed": {"momentum-D": passed},
+                                        "after_tax": run.after_tax, "index_after_tax": fund_value - fund_tax}, indent=2) + "\n")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser(prog="python -m tradeguide.backtest.momentum")
+    parser.add_argument("--final", action="store_true", help="the one final test of D on the untouched period")
+    parser.add_argument("--again", action="store_true", help="repeat the final test (it is then no longer untouched)")
+    parser.add_argument("--allow-gap", action="append", default=[], metavar="SYMBOL",
+                        help="accept a member with no Angel One data at all (for example HDFC)")
+    args = parser.parse_args(argv)
     if not DB_PATH.exists():
         print("No Angel One data stored yet. Run: python -m tradeguide.data fetch")
         return 1
+    if args.final:
+        return final_test(args.again, set(args.allow_gap))
+    settings = load_settings()
     b = settings.backtest
     today = {w.symbol for w in load_watchlist()}
     membership = load_membership(today)
@@ -551,13 +733,7 @@ def main() -> int:
     series, kept_gaps, no_data = load_universe(store, ever | today, load_actions())
     index = load_index(store)
     index = index[index["date"] < pd.Timestamp(b.holdout_start)].reset_index(drop=True)
-    calendar = pd.DatetimeIndex(index["date"])
-    opens = pd.DataFrame(index=calendar)
-    closes = pd.DataFrame(index=calendar)
-    for symbol, s in sorted(series.items()):
-        candles = _as_known_before(s.candles, s, b.holdout_start).set_index("date")
-        opens[symbol] = candles["open"].reindex(calendar)
-        closes[symbol] = candles["close"].reindex(calendar).ffill(limit=5)
+    opens, closes = build_panel(series, index, b.holdout_start)
     ticks = {symbol: s.tick_size for symbol, s in series.items()}
     index_close = index["close"].to_numpy(dtype=float)
     runs = {}
@@ -577,10 +753,8 @@ def main() -> int:
                                                      settings, b.start, pause=True)
     first_day = runs[(PLAIN, "history")].equity.index[0].date()
     fund = index_fund(index, first_day, b.holdout_start, settings.benchmark.index_fund_expense_pct)
-    rows = index[index["date"] >= pd.Timestamp(first_day)]
-    fee = (1 - settings.benchmark.index_fund_expense_pct / 100) ** ((rows["date"] - rows["date"].iloc[0]).dt.days / 365)
-    fund_equity = pd.Series((rows["close"] / rows["open"].iloc[0] * fee * settings.momentum.capital).to_numpy(),
-                            index=pd.DatetimeIndex(rows["date"]))
+    fund_equity = fund_curve(index, first_day, settings)
+    _write_summary(runs[(MANAGED, "history", "pause")], fund_equity, fund, settings)
     last_day = runs[(PLAIN, "history")].equity.index[-1].date()
     checks = membership_checks(membership, today, closes, index, b.start)
     text = render(runs, fund, fund_equity, settings, sorted(set(no_data) & ever), kept_gaps, membership, first_day,

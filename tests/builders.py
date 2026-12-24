@@ -127,6 +127,9 @@ SPEC_VALUES = {
         "rebalance_band_pct": 25.0,
         "high_days": 252,
         "pause_fall_pct": 25.0,
+        "capital_is_placeholder": True,
+        "min_monthly_returns": 36,
+        "min_completed_trades": 50,
     },
 }
 

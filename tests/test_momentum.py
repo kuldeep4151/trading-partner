@@ -236,3 +236,44 @@ def test_risk_pause_sells_everything_and_buys_again_at_the_next_rebalance(settin
     without = simulate(PLAIN, "test", opens, closes, np.full(n, 1.0), lambda d: frozenset({"A"}), {}, s,
                        closes.index[0].date())
     assert without.pauses == [] and not any(sale.reason.startswith("risk pause") for sale in without.sales)
+
+
+# --- pass rule and the final test's safety ------------------------------------
+
+
+def test_pass_rule_needs_months_trades_profit_and_a_smaller_fall_than_the_index(settings):
+    from tradeguide.backtest.momentum import Run, pass_rule
+
+    days = pd.bdate_range("2023-01-02", "2026-12-31")
+    rising = pd.Series(np.linspace(500_000, 800_000, len(days)), index=days)
+    sale = Sale("A", 1, date(2023, 1, 2), date(2023, 2, 1), 100, 110, Charges(0, 0, 0, 0, 0, 0, 0, 0),
+                Charges(0, 0, 0, 0, 0, 0, 0, 0), "ranked 25, below 20")
+    run = Run("D", "history", rising, rising * 0.7, [sale] * 60, [], 0.0, 0.0, 800_000, 500_000)
+    index = pd.Series(np.r_[np.linspace(500_000, 700_000, len(days) // 2),
+                            np.linspace(560_000, 650_000, len(days) - len(days) // 2)], index=days)  # falls 20%
+    assert [ok for _, ok, _ in pass_rule(run, index, settings)] == [True, True, True, True]
+    few = Run("D", "history", rising, rising, [sale] * 49, [], 0.0, 0.0, 800_000, 500_000)
+    assert [ok for _, ok, _ in pass_rule(few, index, settings)][1] is False  # 49 completed trades
+    short = rising.iloc[: 400]
+    brief = Run("D", "history", short, short, [sale] * 60, [], 0.0, 0.0, 600_000, 500_000)
+    assert [ok for _, ok, _ in pass_rule(brief, index, settings)][0] is False  # under 36 monthly returns
+
+
+def test_coverage_gaps_list_members_without_prices():
+    from tradeguide.backtest.momentum import coverage_gaps
+
+    days = pd.bdate_range("2023-01-02", "2023-04-28")
+    closes = pd.DataFrame({"A": 100.0, "B": np.nan}, index=days)
+    m = Membership({"A", "B"}, [])
+    assert coverage_gaps(m, closes, date(2023, 1, 1)) == {"B": 3}  # Jan, Feb, Mar month-ends
+
+
+def test_final_test_refuses_to_run_twice(tmp_path, monkeypatch, capsys):
+    import tradeguide.backtest.momentum as mom
+
+    record = tmp_path / "momentum-final-test.json"
+    record.write_text('{"data_through": "2026-12-23", "passed": {"momentum-D": false}}')
+    monkeypatch.setattr(mom, "FINAL_RECORD", record)
+    monkeypatch.setattr(mom, "load_membership", lambda *a: (_ for _ in ()).throw(AssertionError("must not load data")))
+    assert mom.final_test(again=False, allow_gaps=set()) == 1
+    assert "already ran" in capsys.readouterr().out

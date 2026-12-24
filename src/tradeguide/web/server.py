@@ -15,12 +15,15 @@ from importlib import resources
 from urllib.parse import parse_qs, urlparse
 
 from .advice import ActionError, App
+from .momentum import momentum_view
 from .session import SampleSession
 
 HOST = "127.0.0.1"
 STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/detail": ("detail.html", "text/html; charset=utf-8"),
+    "/momentum": ("momentum.html", "text/html; charset=utf-8"),
+    "/static/momentum.js": ("momentum.js", "text/javascript; charset=utf-8"),
     "/static/app.css": ("app.css", "text/css; charset=utf-8"),
     "/static/simple.js": ("simple.js", "text/javascript; charset=utf-8"),
     "/static/detail.js": ("detail.js", "text/javascript; charset=utf-8"),
@@ -88,6 +91,8 @@ class _Handler(BaseHTTPRequestHandler):
                 app = self.screens.current()
                 if url.path == "/api/state":
                     return self._send(HTTPStatus.OK, app.state())
+                if url.path == "/api/momentum":
+                    return self._send(HTTPStatus.OK, momentum_view(app.settings, app.clock(), app.sample))
                 if url.path == "/api/detail":
                     symbol = parse_qs(url.query).get("symbol", [""])[0]
                     if not symbol and not app.watchlist:

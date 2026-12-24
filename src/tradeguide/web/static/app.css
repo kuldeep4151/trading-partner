@@ -24,6 +24,8 @@ header { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; margin
 .muted { color: var(--muted); font-size: 13px; }
 .notes { list-style: none; padding: 0; margin: 0 0 8px; }
 .notes li { background: var(--warn-bg); border-radius: 6px; padding: 6px 10px; margin-bottom: 4px; font-size: 13px; }
+.card.blocked, .card.info { border-left: 4px solid var(--muted, #888); }
+.card.ready { border-left: 4px solid #2e7d32; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
 .card.wait { border-color: var(--bad); }
 .card.wait h1 { color: var(--bad); }

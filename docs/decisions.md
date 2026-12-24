@@ -29,7 +29,13 @@ coded or run.
    (`momentum.capital_is_placeholder = true` until then). Each holding is an
    equal share of the momentum money, scaled by D's invested share, not a
    fixed rupee amount.
-6. **Screens:** momentum gets its own page, separate from the daily swing feed.
+6. **Before the final test, one more download is needed.** Former members'
+   prices were fetched only to 2022-12-31, and LTIMindtree (a member from
+   July 2023 to March 2025) has none. `fetch --former-members --for-final-test`
+   downloads them through today. The final mode refuses to run while any member
+   of the untouched period lacks prices, unless accepted by name with
+   `--allow-gap` (HDFC Ltd has no Angel One data at all).
+7. **Screens:** momentum gets its own page, separate from the daily swing feed.
    It gives no instructions until D has passed its final test and the capital
    is set.
 

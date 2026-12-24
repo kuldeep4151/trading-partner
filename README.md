@@ -85,6 +85,18 @@ agreed. Until both files exist, situation results are labelled provisional.
 - `results.csv`: `symbol,date`, one row per results announcement (board meeting date)
 - `rbi.csv`: `date,scheduled,label,source,blocks_signals_before`, one row per RBI policy decision
 
+Momentum (monthly, development period; see docs/research-proposal.md):
+
+```sh
+.venv/bin/python -m tradeguide.backtest.momentum                 # variants A–F, pass-rule preview, membership checks
+# The one final test of D, only when you decide. First fetch former members' prices for 2023 onward:
+.venv/bin/python -m tradeguide.data fetch --former-members --for-final-test
+.venv/bin/python -m tradeguide.backtest.momentum --final --allow-gap HDFC
+```
+
+The screens show momentum on its own page, http://127.0.0.1:8420/momentum, with
+no instructions until D has passed its final test and its capital is set.
+
 The final test on the untouched period (`--final`) runs once. A rule passes
 only with at least 100 trades, a profit after all costs, and a worst fall within
 `backtest.max_drawdown_pct` (1%) of the most money it had in trades at once.

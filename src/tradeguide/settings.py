@@ -187,6 +187,9 @@ class MomentumSettings:
     rebalance_band_pct: float
     high_days: int
     pause_fall_pct: float
+    capital_is_placeholder: bool
+    min_monthly_returns: int
+    min_completed_trades: int
 
 
 @dataclass(frozen=True)

@@ -26,12 +26,12 @@ from .store import DB_PATH, FetchRunning, Store, delete_local_data, fetch_lock
 from .watchlist import WatchlistError, load_watchlist
 
 
-def fetch(intraday: bool = False, former: bool = False) -> int:
+def fetch(intraday: bool = False, former: bool = False, for_final: bool = False) -> int:
     try:
         with fetch_lock():
             if intraday:
                 return _fetch_intraday()
-            return _fetch_former() if former else _fetch()
+            return _fetch_former(for_final) if former else _fetch()
     except FetchRunning as error:
         print(error)
         return 1
@@ -94,10 +94,12 @@ def _fetch() -> int:
     return 1 if problems else 0
 
 
-def _fetch_former() -> int:
-    """Daily candles for shares that were Nifty 50 members during the development period but are not now.
+def _fetch_former(for_final: bool = False) -> int:
+    """Daily candles for shares that were Nifty 50 members but are not now.
 
-    Stops the day before the holdout starts, so the untouched period is not downloaded for them.
+    Normally stops the day before the holdout starts, so the untouched period is not
+    downloaded for them. `for_final` extends it to the last completed day and to
+    members of the untouched period too: run it only when the final test is about to run.
     """
     from ..membership import MembershipError, load_membership
 
@@ -110,6 +112,8 @@ def _fetch_former() -> int:
         print(error)
         return 1
     end = settings.backtest.holdout_start - timedelta(days=1)
+    if for_final:
+        end = last_completed_day(datetime.now().astimezone())
     former = sorted(membership.ever(settings.data.history_start, end) - today)
     print(f"{len(former)} former members. Downloading Angel One's instrument list...")
     found, missing = find_equities(download_master(), former, series=("EQ", "BE"))
@@ -117,7 +121,8 @@ def _fetch_former() -> int:
         print(f"No Angel One instrument, so no data: {', '.join(missing)}")
     store = Store()
     store.save_instruments(found)
-    print(f"Fetching daily candles from {settings.data.history_start} to {end} (development period only).")
+    period = "including the untouched period, for the final test" if for_final else "development period only"
+    print(f"Fetching daily candles from {settings.data.history_start} to {end} ({period}).")
     try:
         with SmartApi(secrets) as api:
             problems = fetch_history(api, store, found, settings.data.history_start, end)
@@ -157,13 +162,15 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     get = commands.add_parser("fetch", help="download missing daily candles")
     get.add_argument("--former-members", action="store_true", help="past Nifty 50 members, development period only")
+    get.add_argument("--for-final-test", action="store_true",
+                     help="with --former-members: also the untouched period (only right before the final test)")
     commands.add_parser("fetch-intraday", help="download 15-minute candles for the development period")
     commands.add_parser("status", help="show what is stored")
     remove = commands.add_parser("delete", help="delete all stored Angel One data")
     remove.add_argument("--yes", action="store_true", help="do not ask first")
     args = parser.parse_args(argv)
     if args.command == "fetch":
-        return fetch(former=args.former_members)
+        return fetch(former=args.former_members, for_final=args.for_final_test)
     if args.command == "fetch-intraday":
         return fetch(intraday=True)
     if args.command == "status":
