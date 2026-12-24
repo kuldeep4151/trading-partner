@@ -3,6 +3,46 @@
 Rulings on points the spec left open, and changes to it. Newest first. Every
 number named here lives in `config/settings.toml`.
 
+## 2026-12-24 · Swing-rule revisions: pre-registered before any run
+
+You asked to revise the swing rules. These revisions, their numbers and the
+main revised version are fixed here, and committed, before any revised run.
+Each is one fixed set of numbers chosen from the development study's evidence;
+nothing is searched or tuned. Development period only (signals 2012-01-01 to
+2022-12-31). The untouched period stays untouched. All revisions are off by
+default (`[revision]` in config/settings.toml), so the original rules and every
+existing report are unchanged.
+
+Evidence used (reports/study-development.md):
+
+- Both rules are close to flat before costs (breakout -₹10,544 on 558 trades,
+  hammer -₹12,545 on 368), and charges turn that into a clear loss (₹46,382 and
+  ₹40,125, about ₹83 and ₹109 a trade, or roughly a fifth of the ₹500 risk).
+- A target win nets only about 1.6× the risk after slippage, rounding and
+  charges; a stop-out costs about ₹560 net.
+- Trades still open at the 10-day limit were positive before costs (breakout:
+  179 trades, +₹27,076, about +₹151 each; hammer: 56 trades, +₹13,126).
+- The Nifty 200-day filter cut trades by about 20% without improving the
+  result before costs, so it is not used here.
+
+Revisions (each applies to both the breakout and the hammer rule):
+
+- **A. Charges filter.** Skip a signal whose estimated round-trip charges
+  exceed **10%** of its planned loss. Charges are estimated when the signal is
+  made, for its quantity bought at the highest allowed price and sold at the
+  stop. Why: charges are about a fifth of R on average; tight stops mean large
+  positions and large charges for the same ₹500 risk.
+- **B. Bigger target, longer hold.** Target **3×** the risk (instead of 2×),
+  time limit **20** trading days (instead of 10). Why: a 2× target nets only
+  about 1.6R, and trades that survive 10 days were still gaining before costs.
+- **C. A and B together.** **This is the main revised version.** A and B are
+  comparisons only.
+
+Judged per rule with the existing pass-test preview: at least 100 trades,
+profit after all costs, and a worst fall within 1% of the most money in trades
+at once. Compared with the original rules and a Nifty 50 index fund after
+costs and tax.
+
 ## 2026-12-24 · Worst-fall limit and money per trade (your rulings)
 
 - **Worst fall:** at most **1% of the most money a rule had in trades at
