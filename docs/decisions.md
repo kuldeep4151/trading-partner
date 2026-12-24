@@ -43,6 +43,59 @@ profit after all costs, and a worst fall within 1% of the most money in trades
 at once. Compared with the original rules and a Nifty 50 index fund after
 costs and tax.
 
+## 2026-12-24 · Momentum test: readings made while building (to review)
+
+The rules are as written in [momentum-proposal.md](momentum-proposal.md),
+variants A, B and C only, settings in `[momentum]`. Development period only.
+
+**Membership (config/nifty50_history.csv)**
+
+- Built from the raw wikitext of Wikipedia's NIFTY 50 "List of replacements
+  since 2005" (fetched 2026-12-24), which pairs each excluded share with its
+  replacement and date. Each row keeps the article's own reference link.
+  **Not checked against NSE's press releases, and not reviewed by you yet.**
+- A change dated D is in effect from D: the added share is a member on D.
+- Membership is rebuilt backwards from today's 50 (config/nifty50.csv). Every
+  step checks that the added share is present and the removed one absent, and
+  every month-end 2011–2022 has exactly 50 members. All checks pass.
+- Names mapped to today's symbols: United Spirits → UNITDSPR, Idea Cellular →
+  IDEA, Bharti Infratel → INDUSTOWER, Indiabulls Housing Finance → SAMMAANCAP,
+  Vedanta and Sesa Goa → VEDL, Tata Motors → TMPV. The full mapping is in each
+  row's note. No name was left unmapped.
+- NSE's temporary additions for demergers, if any, are not in Wikipedia's list.
+
+**Former members' prices**
+
+- `python -m tradeguide.data fetch --former-members` downloads daily candles
+  for the 43 shares that were members during 2011–2022 but are not now, up to
+  2022-12-31 only. RCOM and RELINFRA come from NSE's "BE" series.
+- No Angel One instrument, so no data: CAIRN, HDFC, IDFC, JPASSOCIAT, RANBAXY,
+  RELCAPITAL, STER. HDFC Ltd was a member for the whole development period, so
+  every rebalance misses at least one member.
+- Price gaps over 25% that match no usual split or bonus are kept as real
+  moves for this test instead of leaving the share out, so collapses stay in.
+
+**Trading**
+
+- Rank on each month's last trading day (Nifty 50 index calendar) with closes
+  up to that day; trade at the next day's open. Sells first, then buys.
+- A share is ranked only with prices on both ends of its 12-to-1-month span and
+  no missing close in it (closes carried forward at most 5 days). A held share
+  that cannot be ranked is sold.
+- New buys get portfolio value at that open ÷ 10, in whole shares, limited by
+  cash. Kept holdings are not topped up or trimmed.
+- Variant B: at a month end with the Nifty 50 at or below its 200-day average,
+  sell everything and stay in cash (no interest) until a month end above it.
+- Everything still held is sold at the close of 2022-12-30 so the after-tax
+  figure is comparable with the index fund, which is also sold then.
+- Charges per side from the same Angel One rates (`one_side_charges`). Tax per
+  sale: long-term if held more than 365 days; brokerage and other charges reduce
+  the gain, STT does not; losses carried forward 8 years; today's rates.
+- The index fund uses the same ₹5,00,000 from the first trading day, the 0.22%
+  yearly fee, price index without dividends.
+- The worst-fall limit is compared with 1% of the most money each variant had
+  in shares at once, as you ruled.
+
 ## 2026-12-24 · Worst-fall limit and money per trade (your rulings)
 
 - **Worst fall:** at most **1% of the most money a rule had in trades at

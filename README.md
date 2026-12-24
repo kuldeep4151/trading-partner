@@ -59,6 +59,8 @@ Development studies (never the untouched period):
 .venv/bin/python -m tradeguide.backtest.study         # where the simple rules lose; trend filter; index fund after tax
 .venv/bin/python -m tradeguide.data fetch-intraday    # 15-minute candles, 2016–2022 only
 .venv/bin/python -m tradeguide.backtest.situation     # situation-based logic: funnel, every check, comparisons
+.venv/bin/python -m tradeguide.data fetch --former-members   # past Nifty 50 members, 2011–2022 only
+.venv/bin/python -m tradeguide.backtest.momentum      # monthly momentum on the Nifty 50 as it stood each month
 ```
 
 Event dates for the situation logic go in `config/events/` once a source is

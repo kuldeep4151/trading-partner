@@ -33,17 +33,25 @@ def download_master(timeout: float = 120.0) -> list[dict]:
         return json.load(response)
 
 
-def find_equities(rows: Iterable[dict], symbols: Iterable[str]) -> tuple[list[Instrument], list[str]]:
-    """The NSE equity instrument for each symbol, and the symbols not found."""
-    wanted = {f"{symbol}-EQ": symbol for symbol in symbols}
+def find_equities(
+    rows: Iterable[dict], symbols: Iterable[str], series: tuple[str, ...] = ("EQ",)
+) -> tuple[list[Instrument], list[str]]:
+    """The NSE equity instrument for each symbol, and the symbols not found.
+
+    `series` lists the NSE series to accept, best first. Some former Nifty members
+    now trade only in the restricted "BE" series.
+    """
+    wanted = {f"{symbol}-{s}": (symbol, rank) for symbol in symbols for rank, s in enumerate(series)}
     found: dict[str, Instrument] = {}
+    ranks: dict[str, int] = {}
     for row in rows:
-        symbol = wanted.get(row.get("symbol", ""))
-        if symbol is None or row.get("exch_seg") != "NSE":
+        symbol, rank = wanted.get(row.get("symbol", ""), (None, None))
+        if symbol is None or row.get("exch_seg") != "NSE" or ranks.get(symbol, len(series)) <= rank:
             continue
         tick = float(row.get("tick_size") or 0) / 100
         if tick <= 0:
             continue
         found[symbol] = Instrument(symbol, str(row["token"]), "NSE", str(row.get("name", symbol)), tick)
-    missing = sorted(set(wanted.values()) - set(found))
+        ranks[symbol] = rank
+    missing = sorted({symbol for symbol, _ in wanted.values()} - set(found))
     return [found[s] for s in sorted(found)], missing

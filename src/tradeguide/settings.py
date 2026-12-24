@@ -173,6 +173,16 @@ class RevisionSettings:
 
 
 @dataclass(frozen=True)
+class MomentumSettings:
+    capital: float
+    holdings: int
+    exit_rank: int
+    lookback_days: int
+    skip_days: int
+    market_average_days: int
+
+
+@dataclass(frozen=True)
 class Settings:
     data: DataSettings
     levels: LevelSettings
@@ -187,6 +197,7 @@ class Settings:
     benchmark: BenchmarkSettings
     situation: SituationSettings
     revision: RevisionSettings
+    momentum: MomentumSettings
 
 
 _SECTIONS = {f.name: get_type_hints(Settings)[f.name] for f in fields(Settings)}

@@ -114,6 +114,14 @@ SPEC_VALUES = {
         "target_risk_multiple": 3.0,
         "max_holding_days": 20,
     },
+    "momentum": {
+        "capital": 500000,
+        "holdings": 10,
+        "exit_rank": 20,
+        "lookback_days": 252,
+        "skip_days": 21,
+        "market_average_days": 200,
+    },
 }
 
 

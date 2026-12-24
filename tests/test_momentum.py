@@ -1,0 +1,150 @@
+from dataclasses import replace
+from datetime import date
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from tradeguide.backtest.costs import Charges, one_side_charges, round_trip_charges
+from tradeguide.backtest.momentum import Sale, longest_below_peak, simulate, worst_fall
+from tradeguide.data.watchlist import load_watchlist
+from tradeguide.membership import Change, Membership, load_membership
+from tradeguide.momentum import FILTERED, PLAIN, market_ok, ranking, rebalance, score
+
+# --- membership -------------------------------------------------------------
+
+
+def test_project_history_gives_50_members_every_month_2011_to_2022():
+    membership = load_membership({w.symbol for w in load_watchlist()})
+    for month_end in pd.date_range("2011-01-31", "2022-12-31", freq="ME"):
+        assert len(membership.on(month_end.date())) == 50, month_end
+
+
+def test_a_change_takes_effect_on_its_date():
+    membership = load_membership({w.symbol for w in load_watchlist()})
+    before, on = membership.on(date(2017, 9, 28)), membership.on(date(2017, 9, 29))
+    assert "ACC" in before and "BAJFINANCE" not in before
+    assert "BAJFINANCE" in on and "ACC" not in on
+
+
+def test_undoing_a_change_that_does_not_fit_is_reported():
+    today = {f"S{i:02}" for i in range(50)}
+    m = Membership(today, [Change(date(2020, 1, 1), added="NOT_A_MEMBER", removed="OLD")])
+    assert any("NOT_A_MEMBER" in p for p in m.problems)
+
+
+def test_membership_built_backwards_from_today():
+    today = {f"S{i:02}" for i in range(49)} | {"NEW"}
+    m = Membership(today, [Change(date(2020, 6, 1), added="NEW", removed="OLD")])
+    assert "OLD" in m.on(date(2020, 5, 29)) and "NEW" not in m.on(date(2020, 5, 29))
+    assert "NEW" in m.on(date(2020, 6, 1))
+    assert m.ever(date(2020, 1, 1), date(2020, 12, 31)) == today | {"OLD"}
+
+
+# --- score, ranking, rebalance ----------------------------------------------
+
+
+def test_score_skips_the_latest_month(settings):
+    s = replace(settings.momentum, lookback_days=10, skip_days=2)
+    closes = np.array([100.0] * 5 + [100, 101, 102, 103, 104, 110, 120, 500, 900.0])
+    t = len(closes) - 1  # 13: span is days 3..11
+    assert score(closes, t, s) == pytest.approx(120 / 100 - 1)
+    closes[-2:] = [1, 1]  # the skipped days do not matter
+    assert score(closes, t, s) == pytest.approx(0.20)
+
+
+def test_score_needs_a_full_year(settings):
+    s = replace(settings.momentum, lookback_days=10, skip_days=2)
+    assert np.isnan(score(np.array([100.0] * 9), 8, s))
+
+
+def test_steady_score_divides_by_volatility(settings):
+    s = replace(settings.momentum, lookback_days=4, skip_days=0)
+    closes = np.array([100.0, 101, 103, 102, 104])
+    daily = np.diff(closes) / closes[:-1]
+    assert score(closes, 4, s, steady=True) == pytest.approx(0.04 / np.std(daily, ddof=1))
+
+
+def test_ranking_uses_members_only_best_first(settings):
+    s = replace(settings.momentum, lookback_days=2, skip_days=0)
+    closes = pd.DataFrame({"A": [100, 105, 110.0], "B": [100, 110, 130.0], "C": [100, 90, 80.0], "D": [100, 200, 400.0]})
+    assert ranking(closes, 2, {"A", "B", "C"}, s, steady=False) == ["B", "A", "C"]
+
+
+def test_rebalance_keeps_rank_11_to_20_sells_below_20_and_leavers(settings):
+    s = settings.momentum
+    ranked = [f"R{i:02}" for i in range(1, 31)]  # R01 is best
+    members = set(ranked)
+    held = {"R01", "R15", "R25", "GONE"}
+    rb = rebalance(held, ranked, members, s)
+    assert set(rb.sells) == {"R25", "GONE"}
+    assert "left the index" in rb.reasons["GONE"]
+    assert rb.buys == tuple(f"R{i:02}" for i in range(2, 10))  # 8 free slots, filled from the top 10 not held
+
+
+def test_market_filter(settings):
+    closes = np.array([100.0] * 199 + [110.0])
+    assert market_ok(closes, 199, 200) is True
+    assert market_ok(np.array([100.0] * 199 + [90.0]), 199, 200) is False
+    assert market_ok(closes, 150, 200) is None
+
+
+# --- costs and tax ------------------------------------------------------------
+
+
+def test_one_side_charges_add_up_to_the_round_trip(settings):
+    c = settings.costs
+    buy, sell = one_side_charges(50_000, True, c), one_side_charges(51_000, False, c)
+    assert buy.stamp_duty == 7.5 and sell.stamp_duty == 0
+    assert buy.dp == 0 and sell.dp == 20
+    assert buy.total + sell.total == pytest.approx(round_trip_charges(50_000, 51_000, c).total, abs=0.05)
+
+
+def test_sale_tax_basis_leaves_out_stt_and_uses_holding_time():
+    buy = Charges(20, 50, 1.5, 0.05, 0, 7.5, 0, 3.9)
+    sell = Charges(20, 51, 1.6, 0.05, 0, 0, 20, 7.5)
+    sale = Sale("X", 10, date(2020, 1, 1), date(2021, 1, 2), 50_000, 51_000, buy, sell, "test")
+    assert sale.long_term
+    assert sale.taxable_gain == pytest.approx(1_000 - (buy.total - 50) - (sell.total - 51))
+    assert not Sale("X", 10, date(2020, 1, 1), date(2020, 12, 31), 1, 1, buy, sell, "test").long_term
+
+
+# --- simulation ---------------------------------------------------------------
+
+
+def panel(prices: dict[str, list[float]], start="2026-01-01"):
+    days = pd.bdate_range(start, periods=len(next(iter(prices.values()))))
+    closes = pd.DataFrame(prices, index=days)
+    return closes.copy(), closes  # opens equal closes for simplicity
+
+
+def test_simulation_holds_the_leader_and_switches_when_it_drops(settings):
+    s = replace(settings, momentum=replace(settings.momentum, holdings=1, exit_rank=1, lookback_days=5, skip_days=0,
+                                           capital=100_000))
+    n = 80
+    a = list(np.linspace(100, 200, n))  # steady winner
+    b = list(np.linspace(100, 120, 40)) + list(np.linspace(130, 400, 40))  # takes over later
+    opens, closes = panel({"A": a, "B": b})
+    run = simulate(PLAIN, "test", opens, closes, np.full(n, 1.0), lambda d: frozenset({"A", "B"}), {}, s,
+                   closes.index[0].date())
+    bought = [lot.symbol for lot in run.buys]
+    assert bought[0] == "A" and "B" in bought
+    assert run.final_value > 0 and run.charges > 0
+    assert all(s.sold >= s.bought for s in run.sales)
+
+
+def test_market_filter_variant_holds_cash_below_the_average(settings):
+    s = replace(settings, momentum=replace(settings.momentum, holdings=1, lookback_days=5, skip_days=0,
+                                           market_average_days=10, capital=100_000))
+    n = 60
+    opens, closes = panel({"A": list(np.linspace(100, 160, n))})
+    falling_index = np.linspace(200, 100, n)
+    run = simulate(FILTERED, "test", opens, closes, falling_index, lambda d: frozenset({"A"}), {}, s,
+                   closes.index[0].date())
+    assert run.buys == [] and run.final_value == 100_000
+
+
+def test_worst_fall_and_time_below_peak():
+    equity = pd.Series([100, 120, 90, 95, 130, 125.0], index=pd.bdate_range("2026-01-01", periods=6))
+    assert worst_fall(equity) == (30.0, 25.0)
+    assert longest_below_peak(equity)[0] == 2

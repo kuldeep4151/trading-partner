@@ -169,3 +169,13 @@ max_charges_to_risk_pct = 10.0     # ... exceed this % of the planned loss
 longer_target = false              # B: use the target and time limit below
 target_risk_multiple = 3.0
 max_holding_days = 20
+
+[momentum]
+# Monthly momentum on the Nifty 50 (docs/momentum-proposal.md). Fixed before
+# any run; not tuned. Development period only until it passes.
+capital = 500000                   # 10 slots of the ₹50,000 placeholder
+holdings = 10                      # hold the top 10
+exit_rank = 20                     # sell a holding ranked below 20th
+lookback_days = 252                # score from 12 months back ...
+skip_days = 21                     # ... to 1 month back (the latest month is skipped)
+market_average_days = 200          # variant B: in cash while the Nifty 50 is below this average

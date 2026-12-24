@@ -1,7 +1,10 @@
 # Proposal: monthly momentum on the Nifty 50
 
-Status: **proposed, not run.** Nothing here is coded or tested until you approve it.
-Development period only (2012–2022); the untouched period stays untouched.
+Status: **approved for testing ("Test momentum", 2026-12-24) and run on the
+development period only.** Results: `python -m tradeguide.backtest.momentum`
+writes reports/momentum-development.md. The membership file it uses has not
+been reviewed by you, and no risk rule for momentum is decided. Readings made
+while building are in docs/decisions.md. The untouched period stays untouched.
 
 ## Why this needs the index as it stood each month
 
