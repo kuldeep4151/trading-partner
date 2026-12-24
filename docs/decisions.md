@@ -3,6 +3,14 @@
 Rulings on points the spec left open, and changes to it. Newest first. Every
 number named here lives in `config/settings.toml`.
 
+## 2026-12-24 · Next step after the final test (your instruction: "implement best of it")
+
+Chosen by Claude: (1) the app's answer stays "don't trade", now with the reason
+that every tested rule did worse than a Nifty 50 index fund after costs and
+tax; (2) a forward paper test of momentum D (F as comparison), pre-registered in
+[paper-test.md](paper-test.md) before any code, starting with the decision on
+2026-12-31 and judged after at least 36 monthly returns. No real money.
+
 ## 2026-12-24 · Momentum D: the one final test — FAIL
 
 Run once, at your instruction, on the untouched period with every rule exactly
