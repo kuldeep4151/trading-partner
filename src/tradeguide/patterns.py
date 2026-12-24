@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 
+from .backtest.costs import round_trip_charges
 from .indicators import average_volume_before, rsi, sma
 from .levels import Level, resistance_levels, support_levels
 from .risk import Sizing, highest_buy_price, round_to_tick, rupees, size_position
@@ -93,7 +94,7 @@ def detect_breakout(
         _rsi_check(ind.rsi, s),
         _trend_check(day.close, ind.trend_average, s),
         _quantity_check(sizing, max_buy, stop, settings),
-    )
+    ) + _revision_checks(sizing, max_buy, stop, settings)
     disproved_if = (
         f"A fall to the stop at {rupees(stop)}, {s.stop_below_resistance_pct:g}% below the old resistance "
         f"at {rupees(level.price)}, means the breakout failed."
@@ -162,7 +163,7 @@ def detect_hammer(
             f"(needs within {s.max_distance_from_support_pct:g}%).",
         ),
         _quantity_check(sizing, max_buy, stop, settings),
-    )
+    ) + _revision_checks(sizing, max_buy, stop, settings)
     disproved_if = (
         f"A fall to the stop at {rupees(stop)}, just below the hammer's low of {rupees(day.low)}, "
         f"means support at {rupees(level.price)} did not hold."
@@ -229,6 +230,26 @@ def _quantity_check(sizing: Sizing, max_buy: float, stop: float, settings: Setti
     if sizing.capped_by_money:
         detail += f" Reduced from {sizing.by_risk} shares by the {rupees(risk.money_per_trade)} money-per-trade limit."
     return RuleCheck("Quantity", True, detail)
+
+
+def _revision_checks(sizing: Sizing, max_buy: float, stop: float, settings: Settings) -> tuple[RuleCheck, ...]:
+    """Checks added by the pre-registered revisions; none while they are switched off."""
+    r = settings.revision
+    if not r.charges_filter:
+        return ()
+    if sizing.quantity == 0 or sizing.planned_loss <= 0:
+        return (RuleCheck("Charges vs risk", False, "No quantity, so the charges cannot be weighed against the risk."),)
+    q = sizing.quantity
+    charges = round_trip_charges(q * max_buy, q * stop, settings.costs).total
+    share = charges / sizing.planned_loss * 100
+    return (
+        RuleCheck(
+            "Charges vs risk",
+            round(share, 6) <= r.max_charges_to_risk_pct,
+            f"Estimated charges {rupees(charges)} are {share:.1f}% of the planned loss {rupees(sizing.planned_loss)} "
+            f"(needs at most {r.max_charges_to_risk_pct:g}%).",
+        ),
+    )
 
 
 def _shape_detail(shape: HammerShape, s: HammerSettings) -> str:

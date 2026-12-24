@@ -160,3 +160,12 @@ round_number_zone_pct = 0.5
 # Live timing
 hour_swing_side_candles = 3
 max_spread_pct = 0.10              # live only: cannot be backtested
+
+[revision]
+# Pre-registered swing-rule revisions (docs/decisions.md, 2026-12-24). Off by
+# default: with both false the original rules run unchanged.
+charges_filter = false             # A: skip signals whose estimated charges ...
+max_charges_to_risk_pct = 10.0     # ... exceed this % of the planned loss
+longer_target = false              # B: use the target and time limit below
+target_risk_multiple = 3.0
+max_holding_days = 20

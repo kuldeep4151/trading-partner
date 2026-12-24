@@ -19,6 +19,7 @@ import pandas as pd
 from ..data.history import Series
 from ..engine import scan_history
 from ..patterns import BREAKOUT, HAMMER, Signal
+from ..revision import effective
 from ..risk import rupees
 from ..settings import Settings
 from .metrics import IndexHold, Summary, index_hold, summarize
@@ -71,6 +72,7 @@ def run_backtest(
     allow: Callable[[Signal], bool] | None = None,
 ) -> BacktestResult:
     """`allow`, when given, is an extra filter: signals it rejects are ignored (used by studies)."""
+    settings = effective(settings)
     outcomes: list[Outcome] = []
     last_dates = []
     for symbol in sorted(series):

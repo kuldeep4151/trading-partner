@@ -164,6 +164,15 @@ class SituationSettings:
 
 
 @dataclass(frozen=True)
+class RevisionSettings:
+    charges_filter: bool
+    max_charges_to_risk_pct: float
+    longer_target: bool
+    target_risk_multiple: float
+    max_holding_days: int
+
+
+@dataclass(frozen=True)
 class Settings:
     data: DataSettings
     levels: LevelSettings
@@ -177,6 +186,7 @@ class Settings:
     tax: TaxSettings
     benchmark: BenchmarkSettings
     situation: SituationSettings
+    revision: RevisionSettings
 
 
 _SECTIONS = {f.name: get_type_hints(Settings)[f.name] for f in fields(Settings)}

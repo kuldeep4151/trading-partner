@@ -107,6 +107,13 @@ SPEC_VALUES = {
         "hour_swing_side_candles": 3,
         "max_spread_pct": 0.1,
     },
+    "revision": {
+        "charges_filter": False,
+        "max_charges_to_risk_pct": 10.0,
+        "longer_target": False,
+        "target_risk_multiple": 3.0,
+        "max_holding_days": 20,
+    },
 }
 
 
