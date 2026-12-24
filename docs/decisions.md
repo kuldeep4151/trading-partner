@@ -3,6 +3,36 @@
 Rulings on points the spec left open, and changes to it. Newest first. Every
 number named here lives in `config/settings.toml`.
 
+## 2026-12-24 · Momentum pass rule, fixed before any final test (your decisions)
+
+From your review of the D, E, F results. Recorded before the final test is
+coded or run.
+
+1. **Pass rule for monthly momentum** (replaces the 100-trade count for this
+   strategy only; swing rules keep 100 trades). On the untouched period:
+   - at least **36 monthly returns** (all 48 expected from 2023 to 2026);
+   - at least **50 completed trades** (sells of a whole holding; trims don't count);
+   - a profit after all costs;
+   - a worst fall no worse than the Nifty 50 index fund's over the same period.
+   Also reported, not judged: Sharpe ratio of monthly returns (no risk-free
+   rate, since idle cash earns 0%), Calmar ratio (yearly return ÷ worst fall),
+   correlation of monthly returns with the Nifty 50, and whether it beats the
+   index fund after tax.
+2. **The 12% volatility target stays as committed.** No re-tuning on 2012–2022.
+3. **Idle cash earns 0% in the backtest.** AMFI publishes liquid-fund prices,
+   but its terms allow only personal, non-commercial use and say "You shall not
+   store electronically any significant portion of any part of the Site", so
+   its data is not used without your decision. 0% understates D a little.
+4. **The final test runs on D with the risk pause only**, once, with no
+   parameter changes beforehand. It runs only when you say so.
+5. **Live sizing:** momentum's real capital is yours to set
+   (`momentum.capital_is_placeholder = true` until then). Each holding is an
+   equal share of the momentum money, scaled by D's invested share, not a
+   fixed rupee amount.
+6. **Screens:** momentum gets its own page, separate from the daily swing feed.
+   It gives no instructions until D has passed its final test and the capital
+   is set.
+
 ## 2026-12-24 · Momentum D, E, F: decisions made by Claude at your request, before any run
 
 You asked me to "do the best I can to make it work" on four open decisions.

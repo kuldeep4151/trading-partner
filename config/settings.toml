@@ -189,3 +189,7 @@ max_invested_pct = 100.0           # D: never borrow
 rebalance_band_pct = 25.0          # D: trim or top up a kept holding only beyond this
 high_days = 252                    # E: rank by close ÷ highest close of the past 252 days
 pause_fall_pct = 25.0              # risk rule: sell everything at a 25% fall from the peak
+capital_is_placeholder = true      # set the real momentum money, then make this false
+# Pass rule for monthly momentum on the untouched data (your decision, 2026-12-24)
+min_monthly_returns = 36
+min_completed_trades = 50
