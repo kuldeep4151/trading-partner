@@ -83,11 +83,11 @@ Event dates for the situation logic go in `config/events/` once a source is
 agreed. Until both files exist, situation results are labelled provisional.
 
 - `results.csv`: `symbol,date`, one row per results announcement (board meeting date)
-- `rbi.csv`: `date`, one row per RBI monetary policy decision
+- `rbi.csv`: `date,scheduled,label,source,blocks_signals_before`, one row per RBI policy decision
 
-The final test on the untouched period (`--final`) runs once. Set
-`backtest.max_drawdown` in `config/settings.toml` first: until it is set, no
-rule can pass.
+The final test on the untouched period (`--final`) runs once. A rule passes
+only with at least 100 trades, a profit after all costs, and a worst fall within
+`backtest.max_drawdown_pct` (1%) of the most money it had in trades at once.
 
 ## Layout
 
