@@ -28,5 +28,35 @@ async function load() {
       body.appendChild(tr);
     }
   }
+  return data;
 }
-load();
+
+function cell(text) {
+  return Object.assign(document.createElement("td"), { textContent: String(text) });
+}
+
+function paper(data) {
+  document.getElementById("paper-note").textContent = data.paper_note;
+  const body = document.getElementById("paper");
+  body.replaceChildren();
+  const p = data.paper;
+  if (!p) {
+    document.getElementById("paper-status").textContent = "Not started: run python -m tradeguide.paper start.";
+    return;
+  }
+  document.getElementById("paper-status").textContent =
+    p.headline + (p.status === "running" ? ` Started ${p.started}; data up to ${p.data_through}.` : " " + p.detail);
+  if (p.status !== "running") return;
+  for (const s of Object.values(p.strategies)) {
+    const tr = document.createElement("tr");
+    [s.name, "₹" + s.value.toLocaleString("en-IN"), s.worst_fall_pct + "%", s.months + " of " + p.months_needed,
+      s.completed_trades].forEach((t) => tr.appendChild(cell(t)));
+    body.appendChild(tr);
+  }
+  const tr = document.createElement("tr");
+  ["Nifty 50 index fund", "₹" + p.index_value.toLocaleString("en-IN"), p.index_worst_fall_pct + "%", "", ""]
+    .forEach((t) => tr.appendChild(cell(t)));
+  body.appendChild(tr);
+}
+
+load().then(paper);

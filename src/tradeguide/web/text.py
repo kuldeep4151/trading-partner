@@ -76,7 +76,8 @@ HOLDINGS = {
 NOTHING = {"title": "Nothing to do now", "steps": ["No buy or sell is due. The stocks below are being watched."]}
 
 NOT_PASSED = (
-    "No rule has passed its final test yet, so no buy signals are shown. This is a normal result."
+    "No rule has passed its final test yet, so no buy signals are shown. This is a normal result. "
+    "In every test so far, holding a Nifty 50 index fund did better after costs and tax (docs/decisions.md)."
 )
 PLACEHOLDER = "Money per trade is still a placeholder. Set the real amount before any real trade."
 SAMPLE_NOTICE = "SAMPLE DATA. The rules have not passed their tests: these signals are for trying the screens only."

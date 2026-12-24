@@ -97,6 +97,17 @@ Momentum (monthly, development period; see docs/research-proposal.md):
 The screens show momentum on its own page, http://127.0.0.1:8420/momentum, with
 no instructions until D has passed its final test and its capital is set.
 
+**D failed its final test (2023–2026).** It is now in a forward paper test
+from 2026-12-31 (docs/paper-test.md): no real money, judged after 36 monthly
+returns. After each month-end, and whenever you like:
+
+```sh
+.venv/bin/python -m tradeguide.paper update    # fetches new daily candles, records the decision, reports
+```
+
+Keep `config/nifty50.csv` current: NSE changes the index each March and
+September, and each decision uses the list as it stands that day.
+
 The final test on the untouched period (`--final`) runs once. A rule passes
 only with at least 100 trades, a profit after all costs, and a worst fall within
 `backtest.max_drawdown_pct` (1%) of the most money it had in trades at once.

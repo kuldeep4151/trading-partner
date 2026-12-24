@@ -18,6 +18,7 @@ from ..settings import PROJECT_ROOT, Settings
 
 FINAL_RECORD = PROJECT_ROOT / "reports" / "momentum-final-test.json"
 SUMMARY = PROJECT_ROOT / "reports" / "momentum-summary.json"
+PAPER = PROJECT_ROOT / "reports" / "paper-summary.json"
 
 RULES = (
     "Each month, on the last trading day, the Nifty 50 members as they stand that day are ranked by their return "
@@ -46,7 +47,7 @@ def _read(path: Path) -> dict | None:
 
 
 def momentum_view(settings: Settings, now: datetime, sample: bool, final_record: Path = FINAL_RECORD,
-                  summary: Path = SUMMARY) -> dict:
+                  summary: Path = SUMMARY, paper: Path = PAPER) -> dict:
     record = _read(final_record)
     passed = bool(record and record.get("passed", {}).get("momentum-D"))
     placeholder = settings.momentum.capital_is_placeholder
@@ -79,4 +80,8 @@ def momentum_view(settings: Settings, now: datetime, sample: bool, final_record:
         "rules": list(RULES),
         "record": _read(summary),
         "record_note": "Development period only, not the final test. Past results do not promise future ones.",
+        "paper": None if sample else _read(paper),
+        "paper_note": "Paper test from 2026-12-31 (docs/paper-test.md): no real money, no instructions. "
+                      "Judged after 36 monthly returns. Update it after each month-end with "
+                      "python -m tradeguide.paper update.",
     }
