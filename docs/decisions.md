@@ -3,6 +3,56 @@
 Rulings on points the spec left open, and changes to it. Newest first. Every
 number named here lives in `config/settings.toml`.
 
+## 2026-12-24 · Momentum D, E, F: decisions made by Claude at your request, before any run
+
+You asked me to "do the best I can to make it work" on four open decisions.
+These are my choices, recorded and committed **before** variants D, E and F were
+coded or run. Change any of them in config/settings.toml.
+
+1. **Worst-fall limit (replaces 1%).** A strategy passes this check if its worst
+   fall is **no worse than the Nifty 50 index fund's worst fall over the same
+   period** (`backtest.max_drawdown_vs_index = true`). Why: the index fund is
+   the alternative to doing nothing, and at 1% no stock strategy, not even the
+   index itself (38.5%), can pass. Your 1% stays in the file
+   (`max_drawdown_pct`) and returns if the switch is set to false.
+2. **Risk rule for momentum.**
+   - Money: its own capital (`momentum.capital`), ₹5,00,000 for backtests; the
+     real amount is yours to set, like money per trade. No borrowing.
+   - Pause: if the portfolio's value falls **25%** below its highest close since
+     it last started, sell everything at the next open. It re-enters at the
+     next monthly rebalance (live: only after you review); the peak then starts
+     afresh. 25% sits well inside the index fund's 38.5% worst fall, so a
+     paused strategy can still pass the limit above.
+   - The ₹500 / ₹1,000 / ₹2,000 limits stay for swing trades only.
+3. **Variants D, E and F as written** in docs/research-proposal.md, each with
+   the pause:
+   - D. Momentum C's ranking; each month the money in shares is scaled so the
+     chosen 10's equal-weight daily returns over the past 126 trading days
+     would have a volatility of 12% a year, capped at 100% (no borrowing). A
+     kept holding is trimmed or topped up only when it is more than 25% away
+     from its target, to limit charges. The 126-day window is confirmed by
+     Bianchi et al. (2022), describing "the six-months realised volatility
+     rv126" in Barroso and Santa-Clara; the 12% target comes from secondary
+     summaries, because the original paper's repository page could not be read
+     (bot check). The paper studies a long-short portfolio; this is the
+     long-only version.
+   - E. Rank by the close divided by the highest close of the past 252 days.
+   - F. Momentum A's ranking, holding a share only while its own 12-to-1-month
+     return is above zero; empty slots stay in cash.
+   - **Main version: D with the pause.** E and F, and D without the pause, are
+     comparisons only.
+4. **Membership file.** Before trusting results, check that every month-end has
+   50 members, list members without prices, and compare the monthly return of
+   an equal-weight basket of each month's members with the Nifty 50's. The
+   month-by-month list should track the index more closely than today's list
+   does. You can still review the file yourself; these checks don't replace that.
+
+**Not changed (yours to decide):** the spec's pass test needs at least 100
+trades on the untouched data. At momentum's turnover (about 10–19 buys a
+year in the development runs), four untouched years would give roughly 40–80
+completed trades, so momentum will likely fail on count alone. That rule
+protects against luck, so I have not changed it.
+
 ## 2026-12-24 · Stage 3: the screens (readings made while building, to review)
 
 - **Local web app, standard library only.** `python -m tradeguide.web` serves

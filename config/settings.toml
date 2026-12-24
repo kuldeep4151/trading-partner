@@ -90,6 +90,9 @@ min_trades = 100
 # Worst fall from a peak in cumulative profit you accept, as a percentage of the
 # most money the rule had in trades at once (your ruling, 2026-12-24: 1%).
 max_drawdown_pct = 1.0
+# true: instead, pass if the worst fall is no worse than the Nifty 50 index
+# fund's worst fall over the same period (chosen by Claude at your request).
+max_drawdown_vs_index = true
 
 [tax]
 # Today's rules for listed shares and equity funds (Finance (No. 2) Act 2024),
@@ -179,3 +182,10 @@ exit_rank = 20                     # sell a holding ranked below 20th
 lookback_days = 252                # score from 12 months back ...
 skip_days = 21                     # ... to 1 month back (the latest month is skipped)
 market_average_days = 200          # variant B: in cash while the Nifty 50 is below this average
+# Variants D, E, F and the momentum risk rule (docs/decisions.md, fixed before any run)
+vol_target_pct = 12.0              # D: aim the chosen 10's volatility at this, yearly
+vol_days = 126                     # D: ... measured over the past 126 trading days
+max_invested_pct = 100.0           # D: never borrow
+rebalance_band_pct = 25.0          # D: trim or top up a kept holding only beyond this
+high_days = 252                    # E: rank by close ÷ highest close of the past 252 days
+pause_fall_pct = 25.0              # risk rule: sell everything at a 25% fall from the peak
