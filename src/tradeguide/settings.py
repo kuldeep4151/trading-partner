@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import tomllib
 from dataclasses import dataclass, fields
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Iterable, get_type_hints
 
@@ -23,6 +24,7 @@ class SettingsError(ValueError):
 class DataSettings:
     mode: str
     default_tick_size: float
+    history_start: date
 
 
 @dataclass(frozen=True)
@@ -72,6 +74,30 @@ class RiskSettings:
     daily_loss_limit: float
     total_loss_stop: float
     money_per_trade: float
+    money_per_trade_is_placeholder: bool
+
+
+@dataclass(frozen=True)
+class CostSettings:
+    brokerage_pct: float
+    brokerage_max: float
+    brokerage_min: float
+    stt_pct: float
+    exchange_pct: float
+    sebi_per_crore: float
+    ipft_pct: float
+    stamp_duty_buy_pct: float
+    gst_pct: float
+    dp_charge_per_sell: float
+    slippage_pct: float
+
+
+@dataclass(frozen=True)
+class BacktestSettings:
+    start: date
+    holdout_start: date
+    min_trades: int
+    max_drawdown: float  # 0 means not set yet, so no rule can pass
 
 
 @dataclass(frozen=True)
@@ -83,6 +109,8 @@ class Settings:
     entry: EntrySettings
     exit: ExitSettings
     risk: RiskSettings
+    costs: CostSettings
+    backtest: BacktestSettings
 
 
 _SECTIONS = {f.name: get_type_hints(Settings)[f.name] for f in fields(Settings)}
@@ -123,6 +151,8 @@ def _typed(where: str, value: Any, kind: type) -> Any:
         ok = isinstance(value, bool)
     elif kind is int:
         ok = isinstance(value, int) and not isinstance(value, bool)
+    elif kind is date:
+        ok = isinstance(value, date) and not isinstance(value, datetime)
     elif kind is float:
         ok = isinstance(value, (int, float)) and not isinstance(value, bool)
         value = float(value) if ok else value
@@ -141,8 +171,12 @@ def _validate(settings: Settings) -> None:
         for item in fields(group):
             value = getattr(group, item.name)
             if isinstance(value, (int, float)) and not isinstance(value, bool) and value <= 0:
+                if (section.name, item.name) == ("backtest", "max_drawdown") and value == 0:
+                    continue
                 raise SettingsError(f"{section.name}.{item.name} must be above 0")
     if settings.levels.min_touches < 2:
         raise SettingsError("levels.min_touches must be at least 2")
     if settings.breakout.rsi_max > 100:
         raise SettingsError("breakout.rsi_max must be at most 100")
+    if not settings.data.history_start < settings.backtest.start < settings.backtest.holdout_start:
+        raise SettingsError("dates must run data.history_start < backtest.start < backtest.holdout_start")

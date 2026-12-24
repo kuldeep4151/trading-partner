@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import numpy as np
 import pandas as pd
 
@@ -14,7 +16,7 @@ BASE_VOLUME = 100_000
 # The build spec's starting values, with ₹5,000 money per trade, pinned here so
 # that editing config/settings.toml never changes what a test expects.
 SPEC_VALUES = {
-    "data": {"mode": "sample", "default_tick_size": 0.05},
+    "data": {"mode": "sample", "default_tick_size": 0.05, "history_start": date(2011, 1, 1)},
     "levels": {"lookback_days": 40, "min_touches": 2, "touch_tolerance_pct": 1.0},
     "breakout": {
         "enabled": True,
@@ -36,7 +38,27 @@ SPEC_VALUES = {
     },
     "entry": {"max_above_trigger_pct": 0.4, "valid_days": 3},
     "exit": {"target_risk_multiple": 2.0, "max_holding_days": 10},
-    "risk": {"risk_per_trade": 500, "daily_loss_limit": 1000, "total_loss_stop": 2000, "money_per_trade": 5000},
+    "risk": {
+        "risk_per_trade": 500,
+        "daily_loss_limit": 1000,
+        "total_loss_stop": 2000,
+        "money_per_trade": 5000,
+        "money_per_trade_is_placeholder": False,
+    },
+    "costs": {
+        "brokerage_pct": 0.1,
+        "brokerage_max": 20,
+        "brokerage_min": 5,
+        "stt_pct": 0.1,
+        "exchange_pct": 0.0030699,
+        "sebi_per_crore": 10,
+        "ipft_pct": 0.0000001,
+        "stamp_duty_buy_pct": 0.015,
+        "gst_pct": 18,
+        "dp_charge_per_sell": 20,
+        "slippage_pct": 0.1,
+    },
+    "backtest": {"start": date(2012, 1, 1), "holdout_start": date(2023, 1, 1), "min_trades": 100, "max_drawdown": 0},
 }
 
 

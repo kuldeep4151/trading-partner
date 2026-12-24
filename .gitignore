@@ -1,8 +1,9 @@
 # Login secrets: never commit
 config/secrets.toml
 
-# Local database and price history
-data/
+# Local database, price history and backtest reports (Angel One data stays on this computer)
+/data/
+/reports/
 *.db
 *.sqlite
 *.sqlite3

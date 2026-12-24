@@ -13,8 +13,13 @@ trade" is a normal result.
 ## Status
 
 **Stage 1 of 6 done:** indicators, the breakout and hammer-at-support patterns,
-risk sizing and entry rules, on made-up sample data. There's no Angel One
-connection yet.
+risk sizing and entry rules, on made-up sample data.
+
+**Stage 2 of 6 done:** Angel One history download, local storage, split and
+bonus adjustment, and a backtest with charges, slippage and loss limits that
+shows pass or fail per rule. On real history for 2012–2022 neither rule makes a
+profit after costs, so neither may show buy signals. The final test on the
+untouched period has not been run.
 
 ## Setup
 
@@ -27,9 +32,30 @@ python3 -m venv .venv
 ## Run
 
 ```sh
-.venv/bin/pytest                      # unit tests
-.venv/bin/python -m tradeguide.demo   # scan the sample data and print the setups
+.venv/bin/pytest                                  # unit tests
+.venv/bin/python -m tradeguide.demo               # scan the sample data and print the setups
+.venv/bin/python -m tradeguide.backtest --sample  # backtest the sample data
 ```
+
+## Real Angel One history (stage 2)
+
+1. Download the Nifty 50 list (CSV) from niftyindices.com and save it as
+   `config/nifty50.csv`.
+2. Copy `config/secrets.example.toml` to `config/secrets.toml`, fill it in
+   yourself, then `chmod 600 config/secrets.toml`. Never paste these values
+   anywhere else.
+3. Run:
+
+```sh
+.venv/bin/python -m tradeguide.data fetch     # download missing daily candles (a minute or two)
+.venv/bin/python -m tradeguide.data status    # what is stored
+.venv/bin/python -m tradeguide.backtest       # development period report, in reports/
+.venv/bin/python -m tradeguide.data delete    # remove all stored Angel One data
+```
+
+The final test on the untouched period (`--final`) runs once. Set
+`backtest.max_drawdown` in `config/settings.toml` first: until it is set, no
+rule can pass.
 
 ## Layout
 
@@ -44,5 +70,8 @@ python3 -m venv .venv
 | `src/tradeguide/engine.py` | The one rule engine shared by backtest and live |
 | `src/tradeguide/candles.py` | Loading and checking daily candles |
 | `src/tradeguide/demo.py` | Prints what the rules find in the sample data |
+| `src/tradeguide/data/` | SmartAPI login and candles, instrument list, watchlist, SQLite store, split and bonus adjustment |
+| `src/tradeguide/backtest/` | Charges, trade simulation, loss limits, summary figures, the report |
+| `config/corporate_actions.csv` | Your corrections for splits, bonuses and other price gaps |
 | `sample_data/` | Made-up candles from `scripts/make_sample_data.py` |
 | `tests/` | Unit tests |

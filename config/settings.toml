@@ -10,6 +10,9 @@ mode = "sample"
 # Price step used when a share's own tick size is not known yet. Stage 2 reads
 # each share's tick size from Angel One's instrument list instead.
 default_tick_size = 0.05
+# First day of Angel One daily history to download. Angel One has NSE equity
+# daily candles from 1990; the backtest periods below start after this.
+history_start = 2011-01-01
 
 [levels]
 # Support and resistance come from the 40 completed candles before the signal day.
@@ -56,4 +59,34 @@ daily_loss_limit = 1000
 # Pause everything at this cumulative loss until reviewed.
 total_loss_stop = 2000
 # Most money put into one trade. It can only reduce a quantity, never raise it.
-money_per_trade = 5000
+# PLACEHOLDER for the backtest only (decided 2026-12-24). Set the real amount
+# and change money_per_trade_is_placeholder to false before any real trade.
+money_per_trade = 50000
+money_per_trade_is_placeholder = true
+
+[costs]
+# Angel One equity delivery charges, from angelone.in/pricing, read 2026-12-24.
+# The page says changes are announced 30 days ahead. Check it again before
+# relying on a result.
+brokerage_pct = 0.1           # per executed order: lower of 0.1% or ₹20 ...
+brokerage_max = 20
+brokerage_min = 5             # ... and at least ₹5
+stt_pct = 0.1                 # on buy and on sell
+exchange_pct = 0.0030699      # NSE transaction charge, buy and sell
+sebi_per_crore = 10           # SEBI fee, ₹10 per crore of turnover, buy and sell
+ipft_pct = 0.0000001          # NSE investor protection fund, buy and sell
+stamp_duty_buy_pct = 0.015    # buy only
+gst_pct = 18                  # on brokerage, exchange, SEBI, IPFT and DP charges
+dp_charge_per_sell = 20       # per stock (ISIN) sold, per sell, before GST
+slippage_pct = 0.1            # build spec: 0.1% worse fill on each side
+
+[backtest]
+# Development period: rules may be checked and changed on this.
+start = 2012-01-01
+# From this day on the data stays untouched until the one final test.
+holdout_start = 2023-01-01
+# Pass test, on the untouched period, for each rule on its own.
+min_trades = 100
+# Worst fall from a peak in cumulative profit, in rupees, that you accept.
+# NOT SET (0): no rule can pass until you choose this number.
+max_drawdown = 0

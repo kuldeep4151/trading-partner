@@ -21,7 +21,7 @@ def _dec(value: float | Decimal) -> Decimal:
 
 
 def rupees(amount: float | Decimal) -> str:
-    return f"₹{amount:,.2f}"
+    return f"-₹{-amount:,.2f}" if amount < 0 else f"₹{amount:,.2f}"
 
 
 def round_to_tick(price: float, tick: float, direction: str = "nearest") -> float:
