@@ -3,6 +3,31 @@
 Rulings on points the spec left open, and changes to it. Newest first. Every
 number named here lives in `config/settings.toml`.
 
+## 2026-12-24 · Momentum D: the one final test — FAIL
+
+Run once, at your instruction, on the untouched period with every rule exactly
+as committed (`python -m tradeguide.backtest.momentum --final`). First trades
+2023-02-01, data up to 2026-12-23, ₹5,00,000 start.
+
+| Check | Result |
+| --- | --- |
+| Monthly returns | 46 (needs 36): pass |
+| Completed trades | 85 (needs 50): pass |
+| Profit after all costs | ₹1,65,956 before tax: pass |
+| Worst fall | 18.1% (needs no worse than the index fund's 15.8%): **FAIL** |
+
+After tax: ₹6,41,002 against the index fund's ₹6,99,331. Sharpe 0.77, Calmar
+0.42, correlation with the Nifty 50 0.86. The risk pause never fired.
+
+Accepted without data, because Angel One has no instrument for them: HDFC Ltd
+(a member until its 2023 merger) and LTIMindtree (a member July 2023 to March
+2025). The test could not see what they did while in the index.
+
+**Consequence:** momentum D gives no instructions (spec: a rule that fails
+shows no signals). The 2023–2026 data has now been used and is no longer
+untouched, so any changed strategy must be judged on data from after
+2026-12-23, for example by paper trading forward. No rule has passed.
+
 ## 2026-12-24 · Momentum pass rule, fixed before any final test (your decisions)
 
 From your review of the D, E, F results. Recorded before the final test is
