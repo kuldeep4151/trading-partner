@@ -3,6 +3,129 @@
 Rulings on points the spec left open, and changes to it. Newest first. Every
 number named here lives in `config/settings.toml`.
 
+## 2026-12-24 · Event dates (your rulings)
+
+- **RBI:** rbi.org.in, approved, with acknowledgement. Scheduled policy
+  decisions block (signal day and the next 2 trading days); unscheduled ones are
+  listed separately and never block. Every date has its RBI press-release link
+  in `config/events/rbi.csv`. Method, classification and gaps:
+  [events-sources.md](events-sources.md).
+- **Results:** no historical dates. In the backtest the check is "not tested"
+  and every situation result is provisional. Live, a buy is blocked if the share
+  has no confirmed upcoming results date in `config/events/results.csv`, and the
+  app asks you to add it.
+- NSE and BSE are not scraped.
+
+## 2026-12-24 · Situation-based logic: readings (approved) and the main version
+
+Recorded before any run of this logic. Spec section: "Situation-based
+decision logic" in docs/spec.md. Every number is in `[situation]` in
+config/settings.toml.
+
+**Main version, fixed now:** intraday checks on, standard exits (stop, 2R
+target, 10-day limit), signals from 2016-01-01 to 2022-12-31 (development
+period). Every other run is a comparison only and is never used to choose:
+
+- the same logic without intraday checks (daily entry), 2016–2022;
+- the extra exit (close below the last higher swing low), intraday on, 2016–2022;
+- daily-only, 2012–2022, reported separately;
+- the two simple rules and a Nifty 50 index fund over the same periods.
+
+Any result without past results and RBI dates is labelled **provisional**.
+The final test stays unrun.
+
+**Readings** (numbers match the list approved on 2026-12-24)
+
+1. Bid-ask spread is live-only: treated as passed in the backtest, and labelled.
+2. Without event files, runs are labelled "events not checked" and provisional.
+   With them, a missing date fails.
+3. Intraday on and off are compared on the same 2016–2022 period. 2012–2022
+   daily-only is reported separately.
+4. A results announcement on the signal day or in the next 10 trading days
+   blocks; an RBI decision on the signal day or in the next 2 trading days blocks.
+5. The 3-candle swing (strict extreme of 3 candles each side, known 3 days
+   later) is used for trend structure. Support and resistance keep the
+   1-candle swing and the 40-day, 2-touch, 1% rule.
+6. Downtrend or uptrend structure: the last two confirmed swing highs fall
+   (rise) and the last two confirmed swing lows fall (rise).
+7. Weekly candles from completed weeks only (a week counts as complete on its
+   Friday). The 30-week average is rising when this week's value is above last
+   week's. All uptrend conditions must hold.
+8. ADX(14), Wilder. Between 20 and 25 and not a downtrend: Unclear.
+9. Range support and resistance use the current level rule.
+10. Breakout: current resistance rule; RSI 50–70 inclusive; MACD 12/26/9;
+    Bollinger 20 days, 2 standard deviations, width = (upper − lower) ÷ middle;
+    a squeeze is a day whose width is at or below the 20th percentile of the
+    120 days ending that day, on any of the last 10 days including the signal day.
+11. Pullback: the latest confirmed swing high and the swing low before it set
+    the retracement. **The lowest low from the day after the swing high to the
+    trigger day must lie in the 38.2–61.8% zone.** The trigger candle's low is
+    within 1% of the 20 EMA, 50 SMA or an old resistance, and it closes above
+    that level. Old resistance = a resistance level known at the swing low that
+    price closed above before the swing high. **Pullback volume = average volume
+    from the day after the swing high to the day before the trigger candle**,
+    below the 20-day average before the trigger day. Bullish engulfing: a rising
+    candle whose body covers the previous falling candle's body.
+12. Range bounce: low within 1% of support; RSI below 45 and above the previous day's.
+13. Doji: body at most 10% of the range. Inside bar: high below and low above
+    the previous candle's. Neither is a trigger, even if it is also a hammer;
+    the next candle is judged on its own.
+14. Chart level: breakout = the broken resistance; pullback and range bounce =
+    the lower of the level and the trigger candle's low. These stops apply to
+    this logic only; the simple rules keep theirs.
+15. **The next resistance is the nearest above the trigger price** (a level or
+    a double top). If it is below the highest allowed buy price, or less than
+    2R above it, skip. R = highest allowed buy price − stop. None above: passes.
+    The target stays at 2R from the fill.
+16. Round numbers: if a multiple of ₹50 lies at or within 0.5% below the stop,
+    the stop moves one tick below it. **Quantity is sized from the final stop**,
+    after the ATR and round-number steps, and the highest allowed buy price.
+17. Double top: two confirmed 3-candle swing highs within 1% with a swing low
+    between, in the last 120 days, not closed above since the second top. Its
+    level is the higher top.
+18. Shooting star: upper wick at least 2× the body, lower wick at most the
+    body. It or a bearish engulfing within 1% of a resistance, in the 5 days up
+    to the signal day, blocks the buy.
+19. Held-share warnings and recorded-only patterns are left to stage 3.
+20. Extra exit (comparison): sell at the next open after a close below the most
+    recent confirmed swing low that was higher than the one before it.
+21. **Live timing uses completed 15-minute and 1-hour candles only.** After a
+    15-minute candle closes above the trigger, the buy is at the next
+    15-minute open, which must be no more than 0.4% above the trigger and
+    above the day's VWAP and the CPR top. The latest confirmed 1-hour swing low
+    (3 candles each side) must be unbroken by any later 1-hour low. If a candle
+    fails, later ones may pass until the 3-day trigger expires. **Cancel if the
+    stop is reached first.** VWAP is built from 15-minute candles, so it is an
+    approximation. CPR: pivot = (H + L + C) ÷ 3 of the previous day,
+    BC = (H + L) ÷ 2, TC = 2 × pivot − BC, top = the higher of TC and BC.
+22. The report counts the first failing check per signal (a funnel) and keeps
+    every check's pass or fail on every signal.
+
+**Readings made while building, beyond the list**
+
+- A "signal" for the funnel is any day on which a setup's trigger candle and
+  place exist (a close above resistance, or a hammer or bullish engulfing at a
+  pullback level or support), before the situation is checked.
+- "Loss limits have room" is applied where trades are taken, by the portfolio
+  step, and reported there.
+- In the daily-entry comparison, every setup of this logic is cancelled if the
+  stop is reached before the trigger, as rule 21 says for the intraday version.
+- On the day of an intraday entry, the stop and target are checked on the
+  15-minute candles after the buy; later days use daily candles as before.
+- 15-minute history is downloaded for the development period only
+  (2016-01-01 to 2022-12-31), so the untouched period is not read.
+- **Angel One's 15-minute history starts on 2016-10-03**, not 2016-01-01 as
+  its docs say. The main version's period stays 2016–2022 as recorded; signals
+  from January to September 2016 have no intraday data and fail as missing data.
+- **Angel One adjusts daily and 15-minute history differently** for corporate
+  actions (TATASTEEL on 2017-06-30: 15-minute prices exactly 10× the daily;
+  ITC 1.37×; RELIANCE 1.10×). Each day's 15-minute candles are rescaled onto
+  the daily candle by the median of the open, high and low ratios. A day whose
+  three ratios differ by more than 1% counts as missing. Coverage after this,
+  Oct 2016–2022: 98.3% of daily candles; SHRIRAMFIN only 29%.
+- The first 15-minute download met a new reply, AB1021 "Too many requests",
+  sent with HTTP 200 rather than 403. The client now retries it like a 403.
+
 ## 2026-12-24 · Stage 2: data and backtest (to review)
 
 **Your rulings**

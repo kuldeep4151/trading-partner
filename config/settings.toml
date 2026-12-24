@@ -107,3 +107,56 @@ loss_carry_years = 8          # capital losses carry forward this many years
 index_fund_expense_pct = 0.22
 # Studies only: new buys allowed while the Nifty 50 closes above this average.
 trend_filter_days = 200
+
+[situation]
+# Situation-based decision logic (docs/spec.md; readings in docs/decisions.md).
+# Untested starting values. The backtest judges them.
+enabled = true
+intraday_start = 2016-01-01        # 15-minute history starts here (Angel One: 2016)
+# Events
+results_block_days = 10            # no results announcement on the signal day or the next 10 trading days
+rbi_block_days = 2                 # no RBI policy decision on the signal day or the next 2 trading days
+# Market and trend
+market_average_days = 200          # Nifty 50 close above this average
+swing_side_candles = 3             # a swing is the extreme of this many candles on each side
+ema_fast_days = 20
+sma_mid_days = 50
+sma_slow_days = 200
+weekly_average_weeks = 30
+adx_days = 14
+adx_uptrend_min = 25
+adx_range_max = 20
+# Confirmation
+rsi_days = 14
+volume_average_days = 20
+breakout_volume_ratio = 1.5
+breakout_rsi_min = 50
+breakout_rsi_max = 70
+macd_fast_days = 12
+macd_slow_days = 26
+macd_signal_days = 9
+bollinger_days = 20
+bollinger_std = 2.0
+squeeze_percentile = 20
+squeeze_window_days = 120
+squeeze_recent_days = 10
+retrace_min_pct = 38.2
+retrace_max_pct = 61.8
+level_tolerance_pct = 1.0          # "at" a level, support or resistance
+pullback_rsi_min = 40
+pullback_rsi_max = 60
+range_rsi_max = 45
+doji_body_max_pct = 10             # body as % of the candle's range
+shooting_star_upper_to_body = 2.0
+shooting_star_lower_to_body = 1.0
+bearish_block_days = 5
+double_top_days = 120
+# Levels
+atr_days = 14
+atr_stop_multiple = 0.5
+min_reward_risk = 2.0
+round_number_step = 50
+round_number_zone_pct = 0.5
+# Live timing
+hour_swing_side_candles = 3
+max_spread_pct = 0.10              # live only: cannot be backtested

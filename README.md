@@ -53,6 +53,20 @@ python3 -m venv .venv
 .venv/bin/python -m tradeguide.data delete    # remove all stored Angel One data
 ```
 
+Development studies (never the untouched period):
+
+```sh
+.venv/bin/python -m tradeguide.backtest.study         # where the simple rules lose; trend filter; index fund after tax
+.venv/bin/python -m tradeguide.data fetch-intraday    # 15-minute candles, 2016–2022 only
+.venv/bin/python -m tradeguide.backtest.situation     # situation-based logic: funnel, every check, comparisons
+```
+
+Event dates for the situation logic go in `config/events/` once a source is
+agreed. Until both files exist, situation results are labelled provisional.
+
+- `results.csv`: `symbol,date`, one row per results announcement (board meeting date)
+- `rbi.csv`: `date`, one row per RBI monetary policy decision
+
 The final test on the untouched period (`--final`) runs once. Set
 `backtest.max_drawdown` in `config/settings.toml` first: until it is set, no
 rule can pass.
@@ -68,6 +82,7 @@ rule can pass.
 | `src/tradeguide/patterns.py` | Breakout and hammer at support, with every rule checked |
 | `src/tradeguide/risk.py` | Tick rounding, quantity, target, daily and total limits |
 | `src/tradeguide/engine.py` | The one rule engine shared by backtest and live |
+| `src/tradeguide/situation.py` | Situation-based logic: classify the stock, find setups, run every check in order |
 | `src/tradeguide/candles.py` | Loading and checking daily candles |
 | `src/tradeguide/demo.py` | Prints what the rules find in the sample data |
 | `src/tradeguide/data/` | SmartAPI login and candles, instrument list, watchlist, SQLite store, split and bonus adjustment |

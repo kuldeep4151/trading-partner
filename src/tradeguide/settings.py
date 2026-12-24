@@ -116,6 +116,54 @@ class BenchmarkSettings:
 
 
 @dataclass(frozen=True)
+class SituationSettings:
+    enabled: bool
+    intraday_start: date
+    results_block_days: int
+    rbi_block_days: int
+    market_average_days: int
+    swing_side_candles: int
+    ema_fast_days: int
+    sma_mid_days: int
+    sma_slow_days: int
+    weekly_average_weeks: int
+    adx_days: int
+    adx_uptrend_min: float
+    adx_range_max: float
+    rsi_days: int
+    volume_average_days: int
+    breakout_volume_ratio: float
+    breakout_rsi_min: float
+    breakout_rsi_max: float
+    macd_fast_days: int
+    macd_slow_days: int
+    macd_signal_days: int
+    bollinger_days: int
+    bollinger_std: float
+    squeeze_percentile: float
+    squeeze_window_days: int
+    squeeze_recent_days: int
+    retrace_min_pct: float
+    retrace_max_pct: float
+    level_tolerance_pct: float
+    pullback_rsi_min: float
+    pullback_rsi_max: float
+    range_rsi_max: float
+    doji_body_max_pct: float
+    shooting_star_upper_to_body: float
+    shooting_star_lower_to_body: float
+    bearish_block_days: int
+    double_top_days: int
+    atr_days: int
+    atr_stop_multiple: float
+    min_reward_risk: float
+    round_number_step: float
+    round_number_zone_pct: float
+    hour_swing_side_candles: int
+    max_spread_pct: float
+
+
+@dataclass(frozen=True)
 class Settings:
     data: DataSettings
     levels: LevelSettings
@@ -128,6 +176,7 @@ class Settings:
     backtest: BacktestSettings
     tax: TaxSettings
     benchmark: BenchmarkSettings
+    situation: SituationSettings
 
 
 _SECTIONS = {f.name: get_type_hints(Settings)[f.name] for f in fields(Settings)}

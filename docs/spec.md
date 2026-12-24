@@ -69,6 +69,61 @@ A trigger stays valid for 3 trading days.
 
 **Stop-loss orders:** trades last several days, so a one-day order is not enough. Use a good-till-triggered (GTT) order if Angel One supports it for the share. A price gap can still cause a larger loss than planned.
 
+## Situation-based decision logic
+
+The stock's situation decides which tools apply. All of this is untested: the backtest must pass it before it shows a signal.
+
+Checks in order. Stop at the first failure. Missing data counts as a failure.
+
+1. **Safety:** prices are fresh, loss limits have room, no results announcement within 10 trading days, no RBI policy decision within 2.
+2. **Market:** Nifty 50 is above its 200-day average.
+3. **Situation:** classify the stock (first table).
+4. **Setup and confirmation:** only those allowed for that situation (second table).
+5. **Levels:** stop at the chart level minus 0.5 × ATR(14). Skip if the next resistance is less than 2R away. Keep the stop off round numbers (00 or 50).
+6. **Entry timing:** all the live checks below.
+
+| Situation | How to detect it (completed candles) | Buys allowed |
+|---|---|---|
+| Downtrend | Lower swing highs and lows, or close below the 200-day average | None |
+| Uptrend | Weekly close above a rising 30-week average, 20 EMA > 50 SMA > 200 SMA, higher swing highs and lows, ADX ≥ 25 | Breakout, pullback |
+| Range | ADX below 20, support and resistance each touched twice | Bounce at support |
+| Unclear | Anything else | None |
+
+Check Downtrend first. A swing high or low is the extreme of the 3 candles on each side, so it is known only 3 days later.
+
+| Setup | Where and trigger | Confirmation, all required |
+|---|---|---|
+| Breakout | Close above resistance; buy above that candle's high | Volume ≥ 1.5× 20-day average, RSI 50–70, MACD above its signal line, Bollinger squeeze in the last 10 days |
+| Pullback | 20 EMA, 50 SMA or old resistance, within a 38.2–61.8% retracement; hammer or bullish engulfing | Pullback volume below 20-day average, RSI 40–60 |
+| Range bounce | At range support; hammer or bullish engulfing | RSI below 45 and rising |
+
+A squeeze means Bollinger width in the lowest 20% of the last 120 days. An inside bar or doji is not a trigger: wait for the next candle.
+
+**Live checks before showing a buy**
+
+- The last 15-minute candle closed above the trigger.
+- Price is above the day's VWAP and above the top of the CPR.
+- The 1-hour chart's latest swing low is unbroken.
+- Bid-ask spread is 0.10% or less.
+- Price is no more than 0.4% above the trigger.
+
+**Chart patterns and trendlines**
+
+- A double top counts as resistance in the 2R check.
+- A shooting star or bearish engulfing at resistance blocks a new buy.
+- On a held share, show a warning for a break of a trendline through 3 swing lows, a head-and-shoulders or a rising wedge.
+- Flags, pennants, triangles and cup-and-handle are recorded only, until each has an exact definition.
+
+**Exits:** stop, target or 10-day limit. Test one more: exit after a close below the last higher swing low.
+
+**Testing this logic**
+
+- Every number goes in the settings file. Record pass or fail for every check on every signal.
+- Report how many signals each check rejects, and compare with the two simple rules.
+- Use the development period only. Expect few trades; under 100 does not pass.
+- Intraday history and past event dates are needed to test timing and event blocks. Say what is available; do not assume.
+- The user supplies results and RBI dates in a file unless a reliable source is confirmed.
+
 ## Screens and behaviour
 
 The simple view is the daily screen; the detailed screen is for checking why.

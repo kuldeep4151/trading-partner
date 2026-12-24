@@ -121,6 +121,29 @@ def test_login_sends_pin_and_current_totp_then_uses_the_token(tmp_path):
     assert logout_path == LOGOUT_PATH
 
 
+def test_fifteen_minute_candles_use_200_day_requests_and_keep_the_time(tmp_path):
+    rows = [["2016-01-04T09:15:00+05:30", 100, 101, 99.5, 100.5, 1200]]
+    fake = FakeAngel({LOGIN_PATH: [LOGIN_OK], CANDLES_PATH: [ok(rows), ok([])]})
+    api = client(tmp_path, fake)
+    api.login()
+    candles = api.fifteen_minute_candles("NSE", "2885", date(2016, 1, 1), date(2016, 8, 1))
+    bodies = [body for path, _, body in fake.requests if path == CANDLES_PATH]
+    assert [b["interval"] for b in bodies] == ["FIFTEEN_MINUTE", "FIFTEEN_MINUTE"]
+    assert bodies[0]["todate"] == "2016-07-18 15:30"  # 200 days from 2016-01-01
+    assert candles[0].time == datetime(2016, 1, 4, 9, 15)
+
+
+def test_intraday_store_round_trip(tmp_path):
+    from tradeguide.data.smartapi import IntradayCandle
+
+    store = Store(tmp_path / "market.sqlite")
+    store.save_intraday("TCS", [IntradayCandle(datetime(2016, 1, 4, 9, 15), 1, 2, 0.5, 1.5, 10),
+                                IntradayCandle(datetime(2016, 1, 5, 9, 15), 1, 2, 0.5, 1.6, 10)])
+    one_day = store.intraday("TCS", date(2016, 1, 4), date(2016, 1, 4))
+    assert one_day["close"].tolist() == [1.5]
+    assert ranges_to_fetch(store, "TCS", date(2016, 1, 1), date(2016, 2, 1), "fetched_15m") == [(date(2016, 1, 1), date(2016, 2, 1))]
+
+
 def test_long_ranges_are_split_into_2000_day_requests():
     chunks = date_chunks(date(2011, 1, 1), date(2026, 12, 22))
     assert len(chunks) == 3
@@ -135,6 +158,14 @@ def test_rate_limited_requests_are_retried(tmp_path):
     api.login()
     assert api.daily_candles("NSE", "2885", date(2026, 2, 2), date(2026, 2, 3)) == []
     assert len(fake.requests) == 3
+
+
+def test_too_many_requests_error_code_is_retried(tmp_path):
+    busy = (200, {"status": False, "message": "Too many requests", "errorcode": "AB1021"})
+    fake = FakeAngel({LOGIN_PATH: [LOGIN_OK], CANDLES_PATH: [busy, ok([])]})
+    api = client(tmp_path, fake)
+    api.login()
+    assert api.daily_candles("NSE", "2885", date(2026, 2, 2), date(2026, 2, 3)) == []
 
 
 def test_an_angel_one_error_is_raised_without_secrets(tmp_path):

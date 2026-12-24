@@ -19,6 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 
+import numpy as np
 import pandas as pd
 
 from ..engine import EntryStatus, entry_for_day
@@ -41,6 +42,7 @@ class ExitReason(StrEnum):
     TARGET = "target"
     TARGET_GAP = "target, opened above it"
     TIME = "time limit"
+    SWING = "close below last higher swing low"
 
 
 @dataclass(frozen=True)
@@ -87,16 +89,23 @@ class Outcome:
     trade: Trade | None = None
 
 
-def simulate_signal(signal: Signal, candles: pd.DataFrame, t: int, settings: Settings) -> Outcome:
-    """What happens to the signal made on candle t, using only candles after it."""
+def simulate_signal(
+    signal: Signal,
+    candles: pd.DataFrame,
+    t: int,
+    settings: Settings,
+    swing_lows: np.ndarray | None = None,
+) -> Outcome:
+    """What happens to the signal made on candle t, using only candles after it.
+
+    With `swing_lows` (indexes of confirmed-later swing lows), the extra exit is
+    also used: sell at the next open after a close below the last higher swing low.
+    """
     opens = candles["open"].to_numpy(dtype=float)
     highs = candles["high"].to_numpy(dtype=float)
     lows = candles["low"].to_numpy(dtype=float)
-    closes = candles["close"].to_numpy(dtype=float)
-    dates = candles["date"]
     last = len(candles) - 1
 
-    entry = None
     for day_number in range(1, settings.entry.valid_days + 1):
         i = t + day_number
         if i > last:
@@ -105,30 +114,59 @@ def simulate_signal(signal: Signal, candles: pd.DataFrame, t: int, settings: Set
         if decision.status == EntryStatus.CANCELLED:
             return Outcome(signal, Status.CANCELLED)
         if decision.status == EntryStatus.BUY:
-            entry = (i, decision.price)
-            break
-    if entry is None:
-        return Outcome(signal, Status.EXPIRED)
+            return follow_exit(signal, candles, i, decision.price, settings, swing_lows=swing_lows)
+    return Outcome(signal, Status.EXPIRED)
 
-    i, price = entry
+
+def follow_exit(
+    signal: Signal,
+    candles: pd.DataFrame,
+    i: int,
+    price: float,
+    settings: Settings,
+    entry_bars: pd.DataFrame | None = None,
+    swing_lows: np.ndarray | None = None,
+) -> Outcome:
+    """The trade bought at `price` on candle i, followed to its exit.
+
+    `entry_bars`, when given, are the 15-minute candles of day i from the buy
+    on; the stop and target are checked on them instead of the daily candle.
+    """
+    opens = candles["open"].to_numpy(dtype=float)
+    highs = candles["high"].to_numpy(dtype=float)
+    lows = candles["low"].to_numpy(dtype=float)
+    closes = candles["close"].to_numpy(dtype=float)
+    dates = candles["date"]
+    last = len(candles) - 1
     tick, costs, stop = signal.tick_size, settings.costs, signal.stop
     paid = buy_fill(price, costs, tick)
     target = target_price(paid, stop, settings.exit.target_risk_multiple, tick)
+    swing_exit_pending = False
 
     for j in range(i, i + settings.exit.max_holding_days + 1):
         if j > last:
             return Outcome(signal, Status.UNFINISHED)
-        exit_ = None
-        if j > i and opens[j] <= stop:
-            exit_ = (opens[j], ExitReason.STOP_GAP)
-        elif j > i and opens[j] >= target:
-            exit_ = (opens[j], ExitReason.TARGET_GAP)
-        elif lows[j] <= stop:
-            exit_ = (stop, ExitReason.STOP)
-        elif highs[j] >= target:
-            exit_ = (target, ExitReason.TARGET)
-        elif j == i + settings.exit.max_holding_days:
+        if j == i and entry_bars is not None:
+            day_low, day_high = float(entry_bars["low"].min()), float(entry_bars["high"].max())
+            exit_ = _intraday_exit(entry_bars, stop, target)
+        else:
+            day_low, day_high = lows[j], highs[j]
+            exit_ = None
+            if j > i and opens[j] <= stop:
+                exit_ = (opens[j], ExitReason.STOP_GAP)
+            elif j > i and swing_exit_pending:
+                exit_ = (opens[j], ExitReason.SWING)
+            elif j > i and opens[j] >= target:
+                exit_ = (opens[j], ExitReason.TARGET_GAP)
+            elif day_low <= stop:
+                exit_ = (stop, ExitReason.STOP)
+            elif day_high >= target:
+                exit_ = (target, ExitReason.TARGET)
+        if exit_ is None and j == i + settings.exit.max_holding_days:
             exit_ = (closes[j], ExitReason.TIME)
+        if exit_ is None and swing_lows is not None and j > i:
+            level = last_higher_swing_low(lows, swing_lows, j, settings.situation.swing_side_candles)
+            swing_exit_pending = level is not None and closes[j] < level
         if exit_ is not None:
             received = sell_fill(exit_[0], costs, tick)
             q = signal.quantity
@@ -149,3 +187,22 @@ def simulate_signal(signal: Signal, candles: pd.DataFrame, t: int, settings: Set
             )
             return Outcome(signal, Status.TRADED, trade)
     raise AssertionError("unreachable: the time limit always exits")
+
+
+def last_higher_swing_low(lows: np.ndarray, swing_lows: np.ndarray, j: int, side: int) -> float | None:
+    """The most recent swing low known by candle j that is higher than the swing low before it."""
+    known = swing_lows[swing_lows + side <= j]
+    for a, b in zip(known[::-1][1:], known[::-1]):
+        if lows[b] > lows[a]:
+            return float(lows[b])
+    return None
+
+
+def _intraday_exit(bars: pd.DataFrame, stop: float, target: float) -> tuple[float, ExitReason] | None:
+    """Stop or target on the 15-minute candles after a buy. A candle reaching both counts the stop."""
+    for low, high in zip(bars["low"].to_numpy(dtype=float), bars["high"].to_numpy(dtype=float)):
+        if low <= stop:
+            return stop, ExitReason.STOP
+        if high >= target:
+            return target, ExitReason.TARGET
+    return None

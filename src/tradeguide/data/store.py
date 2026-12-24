@@ -11,7 +11,7 @@ import fcntl
 import os
 import sqlite3
 from contextlib import closing, contextmanager
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Iterable
 
@@ -20,7 +20,7 @@ import pandas as pd
 from ..candles import COLUMNS
 from ..settings import PROJECT_ROOT
 from .instruments import Instrument
-from .smartapi import Candle
+from .smartapi import Candle, IntradayCandle
 
 DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "market.sqlite"
@@ -40,7 +40,17 @@ CREATE TABLE IF NOT EXISTS candles (
 CREATE TABLE IF NOT EXISTS fetched (
     symbol TEXT PRIMARY KEY, first_date TEXT NOT NULL, last_date TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS candles_15m (
+    symbol TEXT NOT NULL, time TEXT NOT NULL,
+    open REAL NOT NULL, high REAL NOT NULL, low REAL NOT NULL, close REAL NOT NULL, volume REAL NOT NULL,
+    PRIMARY KEY (symbol, time)
+);
+CREATE TABLE IF NOT EXISTS fetched_15m (
+    symbol TEXT PRIMARY KEY, first_date TEXT NOT NULL, last_date TEXT NOT NULL
+);
 """
+
+INTRADAY_COLUMNS = ["time", "open", "high", "low", "close", "volume"]
 
 
 class Store:
@@ -84,13 +94,41 @@ class Store:
         frame["date"] = pd.to_datetime(frame["date"])
         return frame
 
-    def record_fetch(self, symbol: str, first: date, last: date) -> None:
+    def save_intraday(self, symbol: str, candles: Iterable[IntradayCandle]) -> int:
+        rows = [(symbol, c.time.isoformat(sep=" ", timespec="minutes"), c.open, c.high, c.low, c.close, c.volume) for c in candles]
         with closing(self._connect()) as db, db:
-            db.execute("INSERT OR REPLACE INTO fetched VALUES (?, ?, ?)", (symbol, first.isoformat(), last.isoformat()))
+            db.executemany("INSERT OR REPLACE INTO candles_15m VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
+        return len(rows)
 
-    def fetched_range(self, symbol: str) -> tuple[date, date] | None:
+    def intraday(self, symbol: str, start: date | None = None, end: date | None = None) -> pd.DataFrame:
+        """Stored 15-minute candles for one symbol, oldest first, between start and end (both included)."""
+        query = "SELECT time, open, high, low, close, volume FROM candles_15m WHERE symbol = ?"
+        args: list = [symbol]
+        if start is not None:
+            query += " AND time >= ?"
+            args.append(start.isoformat())
+        if end is not None:
+            query += " AND time < ?"
+            args.append((end + timedelta(days=1)).isoformat())
         with closing(self._connect()) as db:
-            row = db.execute("SELECT first_date, last_date FROM fetched WHERE symbol = ?", (symbol,)).fetchone()
+            rows = db.execute(query + " ORDER BY time", args).fetchall()
+        frame = pd.DataFrame(rows, columns=INTRADAY_COLUMNS)
+        frame["time"] = pd.to_datetime(frame["time"])
+        return frame
+
+    def intraday_first_day(self) -> date | None:
+        """The earliest day with any stored 15-minute candle."""
+        with closing(self._connect()) as db:
+            row = db.execute("SELECT MIN(time) FROM candles_15m").fetchone()
+        return date.fromisoformat(row[0][:10]) if row and row[0] else None
+
+    def record_fetch(self, symbol: str, first: date, last: date, table: str = "fetched") -> None:
+        with closing(self._connect()) as db, db:
+            db.execute(f"INSERT OR REPLACE INTO {_fetch_table(table)} VALUES (?, ?, ?)", (symbol, first.isoformat(), last.isoformat()))
+
+    def fetched_range(self, symbol: str, table: str = "fetched") -> tuple[date, date] | None:
+        with closing(self._connect()) as db:
+            row = db.execute(f"SELECT first_date, last_date FROM {_fetch_table(table)} WHERE symbol = ?", (symbol,)).fetchone()
         return (date.fromisoformat(row[0]), date.fromisoformat(row[1])) if row else None
 
     def summary(self) -> list[tuple[str, int, str | None, str | None]]:
@@ -99,6 +137,12 @@ class Store:
             return db.execute(
                 "SELECT symbol, COUNT(*), MIN(date), MAX(date) FROM candles GROUP BY symbol ORDER BY symbol"
             ).fetchall()
+
+
+def _fetch_table(table: str) -> str:
+    if table not in ("fetched", "fetched_15m"):
+        raise ValueError(f"unknown fetch table {table!r}")
+    return table
 
 
 class FetchRunning(RuntimeError):

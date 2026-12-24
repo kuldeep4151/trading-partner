@@ -38,6 +38,7 @@ CANDLES_PATH = "/rest/secure/angelbroking/historical/v1/getCandleData"
 LOGOUT_PATH = "/rest/secure/angelbroking/user/v1/logout"
 
 MAX_DAYS_PER_DAILY_REQUEST = 2000
+MAX_DAYS_PER_15_MINUTE_REQUEST = 200  # docs: FIFTEEN_MINUTE, 200 days a request; intraday history from 2016
 LIMITS = {
     LOGIN_PATH: [(1, 1.0)],
     CANDLES_PATH: [(2, 1.0), (40, 60.0), (2000, 3600.0)],
@@ -46,7 +47,7 @@ LIMITS = {
 # Seconds to wait after a rate-limit or "try after sometime" reply. They add up to
 # more than a minute, so a request over the per-minute limit gets a clear window.
 RETRY_WAITS = (2.0, 5.0, 15.0, 30.0, 65.0)
-RETRY_CODES = {"AB1004", "AB2001"}
+RETRY_CODES = {"AB1004", "AB2001", "AB1021"}  # AB1021 "Too many requests" arrives with HTTP 200
 
 # Sends one POST: (url, headers, body, timeout) -> (HTTP status, response body).
 Transport = Callable[[str, dict[str, str], bytes, float], tuple[int, bytes]]
@@ -61,6 +62,16 @@ class SmartApiError(RuntimeError):
 @dataclass(frozen=True)
 class Candle:
     date: date
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float
+
+
+@dataclass(frozen=True)
+class IntradayCandle:
+    time: datetime  # start of the candle, India time, without a time zone
     open: float
     high: float
     low: float
@@ -169,23 +180,34 @@ class SmartApi:
 
     def daily_candles(self, exchange: str, token: str, start: date, end: date) -> list[Candle]:
         """Completed daily candles from start to end (both included), oldest first."""
+        candles: dict[date, Candle] = {}
+        for row in self._rows(exchange, token, start, end, "ONE_DAY", MAX_DAYS_PER_DAILY_REQUEST):
+            candle = parse_candle(row)
+            candles[candle.date] = candle
+        return [candles[d] for d in sorted(candles)]
+
+    def fifteen_minute_candles(self, exchange: str, token: str, start: date, end: date) -> list[IntradayCandle]:
+        """15-minute candles from start to end (both included), oldest first."""
+        candles: dict[datetime, IntradayCandle] = {}
+        for row in self._rows(exchange, token, start, end, "FIFTEEN_MINUTE", MAX_DAYS_PER_15_MINUTE_REQUEST):
+            candle = parse_intraday(row)
+            candles[candle.time] = candle
+        return [candles[t] for t in sorted(candles)]
+
+    def _rows(self, exchange: str, token: str, start: date, end: date, interval: str, days: int):
         if self._jwt is None:
             raise SmartApiError("session", "not logged in")
-        candles: dict[date, Candle] = {}
-        for first, last in date_chunks(start, end):
+        for first, last in date_chunks(start, end, days):
             body = {
                 "exchange": exchange,
                 "symboltoken": token,
-                "interval": "ONE_DAY",
+                "interval": interval,
                 # Market-hours times: the docs give the format as "hh:mm" without
                 # saying whether that is a 12- or 24-hour clock.
                 "fromdate": f"{first.isoformat()} 09:15",
                 "todate": f"{last.isoformat()} 15:30",
             }
-            for row in self._post(CANDLES_PATH, body) or []:
-                candle = parse_candle(row)
-                candles[candle.date] = candle
-        return [candles[d] for d in sorted(candles)]
+            yield from self._post(CANDLES_PATH, body) or []
 
     def _post(self, path: str, body: dict) -> object:
         headers = {
@@ -219,6 +241,13 @@ def parse_candle(row: list) -> Candle:
     """One getCandleData row, [timestamp, open, high, low, close, volume]. Timestamps are India time."""
     stamp, open_, high, low, close, volume = row
     return Candle(datetime.fromisoformat(stamp).date(), float(open_), float(high), float(low), float(close), float(volume))
+
+
+def parse_intraday(row: list) -> IntradayCandle:
+    """One intraday getCandleData row. The timestamp is the candle's start, India time."""
+    stamp, open_, high, low, close, volume = row
+    when = datetime.fromisoformat(stamp).replace(tzinfo=None)
+    return IntradayCandle(when, float(open_), float(high), float(low), float(close), float(volume))
 
 
 def _json(raw: bytes) -> object:

@@ -1,6 +1,8 @@
 """Manage the local Angel One price history.
 
     python -m tradeguide.data fetch     download missing daily candles for the watchlist
+    python -m tradeguide.data fetch-intraday
+                                        download 15-minute candles, development period only
     python -m tradeguide.data status    show what is stored
     python -m tradeguide.data delete    delete all stored Angel One data
 
@@ -11,10 +13,10 @@ from __future__ import annotations
 
 import argparse
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from ..settings import load_settings
-from .history import fetch_history, last_completed_day
+from .history import fetch_history, fetch_intraday, last_completed_day
 from .instruments import NIFTY_50_INDEX, download_master, find_equities
 from .secrets import SecretsError, load_secrets
 from .smartapi import SmartApi, SmartApiError
@@ -22,13 +24,42 @@ from .store import DB_PATH, FetchRunning, Store, delete_local_data, fetch_lock
 from .watchlist import WatchlistError, load_watchlist
 
 
-def fetch() -> int:
+def fetch(intraday: bool = False) -> int:
     try:
         with fetch_lock():
-            return _fetch()
+            return _fetch_intraday() if intraday else _fetch()
     except FetchRunning as error:
         print(error)
         return 1
+
+
+def _fetch_intraday() -> int:
+    """15-minute candles from the intraday start to the day before the holdout, never into it."""
+    settings = load_settings()
+    try:
+        watchlist = load_watchlist()
+        secrets = load_secrets()
+    except (WatchlistError, SecretsError) as error:
+        print(error)
+        return 1
+    store = Store()
+    known = store.instruments()
+    instruments = [known[w.symbol] for w in watchlist if w.symbol in known]
+    if len(instruments) < len(watchlist):
+        print("Some shares have no instrument record yet. Run: python -m tradeguide.data fetch")
+        return 1
+    start = settings.situation.intraday_start
+    end = min(settings.backtest.holdout_start - timedelta(days=1), last_completed_day(datetime.now().astimezone()))
+    print(f"Fetching 15-minute candles from {start} to {end} (development period only).")
+    try:
+        with SmartApi(secrets) as api:
+            problems = fetch_intraday(api, store, instruments, start, end)
+    except SmartApiError as error:
+        print(f"Login failed: {error}")
+        return 1
+    for p in problems:
+        print(f"Problem: {p.symbol}: {p.reason}")
+    return 1 if problems else 0
 
 
 def _fetch() -> int:
@@ -86,12 +117,15 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m tradeguide.data", description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("fetch", help="download missing daily candles")
+    commands.add_parser("fetch-intraday", help="download 15-minute candles for the development period")
     commands.add_parser("status", help="show what is stored")
     remove = commands.add_parser("delete", help="delete all stored Angel One data")
     remove.add_argument("--yes", action="store_true", help="do not ask first")
     args = parser.parse_args(argv)
     if args.command == "fetch":
         return fetch()
+    if args.command == "fetch-intraday":
+        return fetch(intraday=True)
     if args.command == "status":
         return status()
     return delete(args.yes)

@@ -42,9 +42,9 @@ def last_completed_day(now: datetime) -> date:
     return local.date() if local.time() >= CANDLE_COMPLETE_AT else local.date() - timedelta(days=1)
 
 
-def ranges_to_fetch(store: Store, symbol: str, start: date, end: date) -> list[tuple[date, date]]:
+def ranges_to_fetch(store: Store, symbol: str, start: date, end: date, table: str = "fetched") -> list[tuple[date, date]]:
     """The parts of start..end not asked for before."""
-    done = store.fetched_range(symbol)
+    done = store.fetched_range(symbol, table)
     if done is None:
         return [(start, end)] if start <= end else []
     todo = []
@@ -78,6 +78,40 @@ def fetch_history(
             done = store.fetched_range(inst.symbol)
             store.record_fetch(inst.symbol, min(start, done[0]) if done else start, max(end, done[1]) if done else end)
             progress(f"{inst.symbol}: {got} candles")
+        except SmartApiError as error:
+            problems.append(Problem(inst.symbol, str(error)))
+            progress(f"{inst.symbol}: FAILED, {error}")
+    return problems
+
+
+def fetch_intraday(
+    api: SmartApi,
+    store: Store,
+    instruments: Iterable[Instrument],
+    start: date,
+    end: date,
+    progress: Callable[[str], None] = print,
+) -> list[Problem]:
+    """Download missing 15-minute candles for each instrument, start to end."""
+    problems = []
+    for inst in instruments:
+        todo = ranges_to_fetch(store, inst.symbol, start, end, "fetched_15m")
+        if not todo:
+            progress(f"{inst.symbol}: up to date")
+            continue
+        try:
+            got = 0
+            for first, last in todo:
+                candles = [c for c in api.fifteen_minute_candles(inst.exchange, inst.token, first, last) if c.time.date() <= end]
+                got += store.save_intraday(inst.symbol, candles)
+            done = store.fetched_range(inst.symbol, "fetched_15m")
+            store.record_fetch(
+                inst.symbol,
+                min(start, done[0]) if done else start,
+                max(end, done[1]) if done else end,
+                "fetched_15m",
+            )
+            progress(f"{inst.symbol}: {got} fifteen-minute candles")
         except SmartApiError as error:
             problems.append(Problem(inst.symbol, str(error)))
             progress(f"{inst.symbol}: FAILED, {error}")
