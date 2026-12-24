@@ -1,7 +1,9 @@
 # Proposal: research-based momentum logic
 
-Status: **proposed, not coded or run.** Development period only (2012–2022),
-on the Nifty 50 as it stood each month. The untouched period stays untouched.
+Status: **run on the development period, 2026-12-24** (decisions in
+docs/decisions.md were committed before the run). Results:
+`python -m tradeguide.backtest.momentum` → reports/momentum-development.md.
+The untouched period stays untouched.
 
 ## What the evidence so far says
 

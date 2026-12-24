@@ -47,6 +47,16 @@ coded or run. Change any of them in config/settings.toml.
    month-by-month list should track the index more closely than today's list
    does. You can still review the file yourself; these checks don't replace that.
 
+**Outcome on the development period** (after the decisions above were
+committed): D, the main version, earned +10.7% a year after tax against the
+index fund's +11.0%, with a worst fall of 23.5% against 38.5%, holding 71% of
+its money in shares on average. Its risk pause never fired (its worst fall
+stayed under 25%). F earned +11.2% with a 31.3% worst fall; E +9.2% with 26.1%.
+An equal-weight basket of the month-by-month members tracked the Nifty 50 more
+closely (correlation 0.966, tracking difference 4.9% a year) than today's list
+(0.957, 5.2%), whose basket ran 7.4% a year ahead of the index: the
+survivorship bias.
+
 **Not changed (yours to decide):** the spec's pass test needs at least 100
 trades on the untouched data. At momentum's turnover (about 10–19 buys a
 year in the development runs), four untouched years would give roughly 40–80

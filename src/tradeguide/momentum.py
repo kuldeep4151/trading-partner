@@ -8,8 +8,15 @@ On the last trading day of each month, using closes up to that day:
 - fill the free slots with the best-ranked members not already held.
 
 Variant B also sells everything and waits in cash while the Nifty 50 closes
-below its 200-day average. Trades happen at the next day's open; that part
-lives in the backtest and, later, the live code. Nothing here places orders.
+below its 200-day average. Variants D, E and F (docs/research-proposal.md):
+
+- D scales the money in shares so the chosen 10 would have had a set yearly
+  volatility over the past 126 days (Barroso and Santa-Clara, 2015), long only;
+- E ranks by nearness to the 52-week high (George and Hwang, 2004);
+- F holds a share only while its own 12-to-1-month return is above zero.
+
+Trades happen at the next day's open; that part lives in the backtest and,
+later, the live code. Nothing here places orders.
 """
 
 from __future__ import annotations
@@ -23,11 +30,17 @@ import pandas as pd
 from .settings import MomentumSettings
 
 PLAIN, FILTERED, STEADY = "A", "B", "C"
+MANAGED, HIGH, ABSOLUTE = "D", "E", "F"
 VARIANTS = {
     PLAIN: "A. Plain momentum",
     FILTERED: "B. With the Nifty 50 200-day filter",
     STEADY: "C. Return divided by volatility",
+    MANAGED: "D. Volatility-managed (C's ranking, 12% target)",
+    HIGH: "E. Nearness to the 52-week high",
+    ABSOLUTE: "F. Relative plus absolute momentum",
 }
+# Which score each variant ranks by.
+SCORE_OF = {PLAIN: "return", FILTERED: "return", STEADY: "steady", MANAGED: "steady", HIGH: "high", ABSOLUTE: "return"}
 
 
 def score(closes: np.ndarray, t: int, s: MomentumSettings, steady: bool = False) -> float:
@@ -51,16 +64,66 @@ def score(closes: np.ndarray, t: int, s: MomentumSettings, steady: bool = False)
     return float(ret / vol) if vol > 0 else math.nan
 
 
-def ranking(closes: pd.DataFrame, t: int, members: frozenset[str] | set[str], s: MomentumSettings, steady: bool) -> list[str]:
-    """Members that can be scored on day t, best first. Ties break by symbol."""
-    scored = []
+def high_score(closes: np.ndarray, t: int, s: MomentumSettings) -> float:
+    """The close on day t divided by the highest close of the `high_days` days ending on t."""
+    first = t - s.high_days + 1
+    if first < 0:
+        return math.nan
+    span = closes[first : t + 1]
+    if np.isnan(span).any() or span.max() <= 0:
+        return math.nan
+    return float(span[-1] / span.max())
+
+
+def scores(closes: pd.DataFrame, t: int, members, s: MomentumSettings, kind: str) -> dict[str, float]:
+    """Each member's score on day t by `kind` ("return", "steady" or "high"); members without one are left out."""
+    out = {}
     for symbol in sorted(members):
         if symbol not in closes.columns:
             continue
-        value = score(closes[symbol].to_numpy(dtype=float), t, s, steady)
+        values = closes[symbol].to_numpy(dtype=float)
+        value = high_score(values, t, s) if kind == "high" else score(values, t, s, steady=(kind == "steady"))
         if not math.isnan(value):
-            scored.append((-value, symbol))
-    return [symbol for _, symbol in sorted(scored)]
+            out[symbol] = value
+    return out
+
+
+def ranking(
+    closes: pd.DataFrame,
+    t: int,
+    members: frozenset[str] | set[str],
+    s: MomentumSettings,
+    steady: bool = False,
+    kind: str | None = None,
+    positive_only: bool = False,
+) -> list[str]:
+    """Members that can be scored on day t, best first. Ties break by symbol.
+
+    With `positive_only`, a share whose score is not above zero is left out (variant F).
+    """
+    found = scores(closes, t, members, s, kind or ("steady" if steady else "return"))
+    return [sym for value, sym in sorted((-v, k) for k, v in found.items()) if not positive_only or -value > 0]
+
+
+def invested_share(closes: pd.DataFrame, t: int, symbols, s: MomentumSettings) -> float:
+    """Variant D: the fraction of the portfolio to hold in shares on day t.
+
+    The yearly volatility of the chosen shares' equal-weight daily returns over the
+    past `vol_days` days, scaled to `vol_target_pct` and capped at `max_invested_pct`.
+    Shares without the full history are left out; with none left, the cap is used.
+    """
+    cap = s.max_invested_pct / 100
+    first = t - s.vol_days
+    if first < 0:
+        return cap
+    cols = [sym for sym in symbols if sym in closes.columns]
+    window = closes[cols].iloc[first : t + 1]
+    window = window.loc[:, window.notna().all()]
+    if window.shape[1] == 0:
+        return cap
+    daily = (window.iloc[1:].to_numpy() / window.iloc[:-1].to_numpy() - 1).mean(axis=1)
+    vol = float(np.std(daily, ddof=1) * math.sqrt(252))
+    return cap if vol <= 0 else min(cap, s.vol_target_pct / 100 / vol)
 
 
 @dataclass(frozen=True)

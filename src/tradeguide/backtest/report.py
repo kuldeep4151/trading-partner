@@ -106,7 +106,8 @@ def render(
     add("## Pass test" if result.final else "## Pass test (preview only)")
     add("")
     for name in (BREAKOUT, HAMMER):
-        checks = pass_checks(r[name].summary, r[name].portfolio.peak_capital, settings)
+        index_fall = result.index.max_drawdown_pct if result.index else None
+        checks = pass_checks(r[name].summary, r[name].portfolio.peak_capital, settings, index_fall)
         passed = all(c.passed for c in checks)
         if result.final:
             verdict = "PASS" if passed else "FAIL: this rule shows no buy signals"

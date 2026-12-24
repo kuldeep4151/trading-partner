@@ -148,3 +148,91 @@ def test_worst_fall_and_time_below_peak():
     equity = pd.Series([100, 120, 90, 95, 130, 125.0], index=pd.bdate_range("2026-01-01", periods=6))
     assert worst_fall(equity) == (30.0, 25.0)
     assert longest_below_peak(equity)[0] == 2
+
+
+# --- variants D, E, F and the risk pause --------------------------------------
+
+
+def test_52_week_high_score_is_close_over_highest_close(settings):
+    from tradeguide.momentum import high_score
+
+    s = replace(settings.momentum, high_days=5)
+    closes = np.array([90.0, 100, 120, 110, 105, 108])
+    assert high_score(closes, 5, s) == pytest.approx(108 / 120)  # days 1..5
+    assert np.isnan(high_score(closes, 3, s))  # needs 5 days
+
+
+def test_absolute_momentum_leaves_out_shares_that_fell(settings):
+    s = replace(settings.momentum, lookback_days=3, skip_days=0)
+    up, down = [100.0, 102, 104, 106], [100.0, 99, 98, 97]
+    closes = pd.DataFrame({"UP": up, "DOWN": down})
+    assert ranking(closes, 3, {"UP", "DOWN"}, s) == ["UP", "DOWN"]
+    assert ranking(closes, 3, {"UP", "DOWN"}, s, positive_only=True) == ["UP"]
+
+
+def test_invested_share_scales_to_the_volatility_target_and_never_borrows(settings):
+    from tradeguide.momentum import invested_share
+
+    s = replace(settings.momentum, vol_days=60, vol_target_pct=12.0)
+    rng = np.random.default_rng(1)
+    calm = pd.DataFrame({"A": 100 * np.cumprod(1 + rng.normal(0, 0.002, 80))})
+    wild = pd.DataFrame({"A": 100 * np.cumprod(1 + rng.normal(0, 0.03, 80))})
+    assert invested_share(calm, 79, {"A"}, s) == 1.0  # about 3% a year: capped at 100%
+    share = invested_share(wild, 79, {"A"}, s)
+    daily = wild["A"].iloc[19:80].pct_change().dropna()
+    assert share == pytest.approx(0.12 / (daily.std() * np.sqrt(252)), rel=1e-6)
+    assert share < 0.5
+
+
+def test_volatility_managed_variant_keeps_money_in_cash_when_prices_swing(settings):
+    from tradeguide.momentum import MANAGED
+
+    s = replace(settings, momentum=replace(settings.momentum, holdings=1, exit_rank=1, lookback_days=5, skip_days=0,
+                                           vol_days=20, capital=100_000))
+    rng = np.random.default_rng(7)
+    n = 90
+    wild = list(100 * np.cumprod(1 + 0.004 + rng.normal(0, 0.04, n)))
+    opens, closes = panel({"A": wild})
+    run = simulate(MANAGED, "test", opens, closes, np.full(n, 1.0), lambda d: frozenset({"A"}), {}, s,
+                   closes.index[0].date())
+    first_buy = run.buys[0]
+    assert first_buy.value < 60_000  # well under the full ₹1,00,000 slot
+
+
+def test_partial_sale_takes_the_oldest_lot_first_and_splits_its_cost(settings):
+    from tradeguide.momentum import MANAGED
+
+    s = replace(settings, momentum=replace(settings.momentum, holdings=1, exit_rank=1, lookback_days=5, skip_days=0,
+                                           vol_days=20, rebalance_band_pct=1.0, capital=100_000))
+    rng = np.random.default_rng(3)
+    n = 120
+    calm_then_wild = list(100 * np.cumprod(1 + 0.003 + np.r_[rng.normal(0, 0.003, 60), rng.normal(0, 0.05, 60)]))
+    opens, closes = panel({"A": calm_then_wild})
+    run = simulate(MANAGED, "test", opens, closes, np.full(n, 1.0), lambda d: frozenset({"A"}), {}, s,
+                   closes.index[0].date())
+    trims = [sale for sale in run.sales if sale.reason == "trimmed to its target"]
+    assert trims, "volatility rose, so the holding should have been trimmed"
+    first = run.buys[0]
+    assert trims[0].bought == first.bought
+    assert trims[0].buy_value == pytest.approx(first.value * trims[0].quantity / first.quantity, rel=1e-9)
+    assert run.completed_trades == len(run.sales) - len(trims)
+
+
+def test_risk_pause_sells_everything_and_buys_again_at_the_next_rebalance(settings):
+    s = replace(settings, momentum=replace(settings.momentum, holdings=1, exit_rank=1, lookback_days=5, skip_days=0,
+                                           pause_fall_pct=25.0, capital=100_000))
+    n = 85
+    path_ = list(np.linspace(100, 150, 30)) + list(np.linspace(150, 90, 10)) + list(np.linspace(90, 200, 45))
+    opens, closes = panel({"A": path_})
+    run = simulate(PLAIN, "test", opens, closes, np.full(n, 1.0), lambda d: frozenset({"A"}), {}, s,
+                   closes.index[0].date(), pause=True)
+    assert len(run.pauses) == 1
+    paused_sale = next(sale for sale in run.sales if sale.reason.startswith("risk pause"))
+    rebuy = next(lot for lot in run.buys if lot.bought > paused_sale.sold)
+    days = [d.date() for d in closes.index]
+    k = days.index(rebuy.bought)
+    assert days[k - 1].month != rebuy.bought.month  # bought on a month's first trading day ...
+    assert (rebuy.bought.year, rebuy.bought.month) > (paused_sale.sold.year, paused_sale.sold.month)  # ... a later month
+    without = simulate(PLAIN, "test", opens, closes, np.full(n, 1.0), lambda d: frozenset({"A"}), {}, s,
+                       closes.index[0].date())
+    assert without.pauses == [] and not any(sale.reason.startswith("risk pause") for sale in without.sales)

@@ -86,7 +86,8 @@ def main(argv: list[str] | None = None) -> int:
         record = {
             "fingerprint": result.fingerprint,
             "data_through": str(result.data_through),
-            "passed": {name: all(c.passed for c in pass_checks(result.rules[name].summary, result.rules[name].portfolio.peak_capital, settings)) for name in (BREAKOUT, HAMMER)},
+            "passed": {name: all(c.passed for c in pass_checks(result.rules[name].summary, result.rules[name].portfolio.peak_capital, settings,
+                                          result.index.max_drawdown_pct if result.index else None)) for name in (BREAKOUT, HAMMER)},
         }
         FINAL_RECORD.write_text(json.dumps(record, indent=2) + "\n")
     return code

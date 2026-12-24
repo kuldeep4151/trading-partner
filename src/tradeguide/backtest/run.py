@@ -127,19 +127,35 @@ def _as_known_before(candles: pd.DataFrame, s: Series, end: date) -> pd.DataFram
     return cut
 
 
-def pass_checks(summary: Summary, peak_capital: float, settings: Settings) -> list[Check]:
+def pass_checks(
+    summary: Summary, peak_capital: float, settings: Settings, index_fall_pct: float | None = None
+) -> list[Check]:
     """The build spec's pass test for one rule: enough trades, a profit after costs, an acceptable worst fall.
 
-    The worst fall allowed is a percentage of the most money the rule had in trades at once.
+    The worst fall is measured against the most money the rule had in trades at once. It must be
+    no worse than the index fund's worst fall over the same period (`max_drawdown_vs_index`), or
+    else within `max_drawdown_pct`.
     """
     b = settings.backtest
-    limit = peak_capital * b.max_drawdown_pct / 100
-    fall = Check(
-        "Worst fall",
-        summary.trades > 0 and summary.max_drawdown <= limit,
-        f"{rupees(summary.max_drawdown)} (needs at most {b.max_drawdown_pct:g}% of the "
-        f"{rupees(peak_capital)} in trades at once, {rupees(limit)}).",
-    )
+    fall_pct = summary.max_drawdown / peak_capital * 100 if peak_capital else 0.0
+    if b.max_drawdown_vs_index:
+        if index_fall_pct is None:
+            fall = Check("Worst fall", False, "No Nifty 50 data to compare the worst fall with.")
+        else:
+            fall = Check(
+                "Worst fall",
+                summary.trades > 0 and fall_pct <= index_fall_pct,
+                f"{rupees(summary.max_drawdown)}, {fall_pct:.1f}% of the {rupees(peak_capital)} in trades at once "
+                f"(needs no worse than the index fund's {index_fall_pct:.1f}%).",
+            )
+    else:
+        limit = peak_capital * b.max_drawdown_pct / 100
+        fall = Check(
+            "Worst fall",
+            summary.trades > 0 and summary.max_drawdown <= limit,
+            f"{rupees(summary.max_drawdown)} (needs at most {b.max_drawdown_pct:g}% of the "
+            f"{rupees(peak_capital)} in trades at once, {rupees(limit)}).",
+        )
     return [
         Check("Trades", summary.trades >= b.min_trades, f"{summary.trades} (needs at least {b.min_trades})."),
         Check("Profit after all costs", summary.net > 0, f"{rupees(summary.net)} (needs above ₹0)."),

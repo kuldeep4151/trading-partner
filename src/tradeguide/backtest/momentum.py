@@ -24,7 +24,21 @@ from ..data.history import Series, load_index, repair_slips
 from ..data.store import DB_PATH, Store
 from ..data.watchlist import load_watchlist
 from ..membership import Membership, load_membership
-from ..momentum import FILTERED, PLAIN, STEADY, VARIANTS, market_ok, ranking, rebalance
+from ..momentum import (
+    ABSOLUTE,
+    FILTERED,
+    HIGH,
+    MANAGED,
+    PLAIN,
+    SCORE_OF,
+    STEADY,
+    VARIANTS,
+    invested_share,
+    market_ok,
+    ranking,
+    rebalance,
+    scores,
+)
 from ..risk import rupees
 from ..settings import Settings, load_settings
 from .__main__ import _write
@@ -81,6 +95,12 @@ class Run:
     gaps: Counter = field(default_factory=Counter)  # member symbol → months it could not be ranked
     rebalances: int = 0
     rebalances_with_gaps: int = 0  # month ends on which at least one member had no price
+    pauses: list = field(default_factory=list)  # days the risk pause fired
+
+    @property
+    def completed_trades(self) -> int:
+        """Shares sold in full or at the end; trims of a kept holding are not counted as trades."""
+        return sum(1 for sale in self.sales if sale.reason != "trimmed to its target")
 
     @property
     def after_tax(self) -> float:
@@ -123,20 +143,30 @@ def simulate(
     ticks: dict[str, float],
     settings: Settings,
     start: date,
+    pause: bool = False,
 ) -> Run:
+    """One variant from `start` to the end of the data.
+
+    With `pause` (the momentum risk rule), a close more than `pause_fall_pct` below
+    the highest close since the strategy last started sells everything at the next
+    open; buying starts again at the following monthly rebalance.
+    """
     m, c = settings.momentum, settings.costs
     days = list(closes.index)
     month_ends = [k for k in range(len(days) - 1) if days[k].month != days[k + 1].month and days[k].date() >= start]
     decide = {k + 1: k for k in month_ends}  # execution day -> decision day
     first = month_ends[0] + 1
     cash = m.capital
-    lots: dict[str, Lot] = {}
+    lots: dict[str, list[Lot]] = {}
     sales: list[Sale] = []
     buys: list[Lot] = []
     charges = 0.0
     gaps: Counter = Counter()
     rebalances = with_gaps = 0
     equity, invested = {}, {}
+    pauses: list[date] = []
+    pending_pause = paused = False
+    peak = None
     close_values = closes.to_numpy(dtype=float)
     open_values = opens.to_numpy(dtype=float)
     col = {s: j for j, s in enumerate(closes.columns)}
@@ -145,8 +175,61 @@ def simulate(
         value = arr[k, col[symbol]]
         return value if not math.isnan(value) else close_values[k - 1, col[symbol]] if k > 0 else math.nan
 
+    def held_value(arr, k):
+        return sum(lot.quantity * price_at(arr, sym, k) for sym, held in lots.items() for lot in held)
+
+    def sell(symbol, quantity, k, reason):
+        """Sell `quantity` shares of `symbol` at day k's open, oldest lots first."""
+        nonlocal cash, charges
+        fill = sell_fill(price_at(open_values, symbol, k), c, ticks.get(symbol, 0.05))
+        while quantity > 0 and lots.get(symbol):
+            lot = lots[symbol][0]
+            part = min(quantity, lot.quantity)
+            share = part / lot.quantity
+            value = part * fill
+            fee = one_side_charges(value, False, c)
+            cash += value - fee.total
+            charges += fee.total
+            sales.append(Sale(symbol, part, lot.bought, days[k].date(), lot.value * share, value,
+                              _scaled(lot.charges, share), fee, reason))
+            if part == lot.quantity:
+                lots[symbol].pop(0)
+            else:
+                lots[symbol][0] = Lot(symbol, lot.quantity - part, lot.bought, lot.value * (1 - share),
+                                      _scaled(lot.charges, 1 - share))
+            quantity -= part
+        if not lots.get(symbol):
+            lots.pop(symbol, None)
+
+    def buy(symbol, money, k):
+        """Buy whole shares of `symbol` with up to `money` at day k's open."""
+        nonlocal cash, charges
+        price = price_at(open_values, symbol, k)
+        if math.isnan(price) or money <= 0:
+            return
+        fill = buy_fill(price, c, ticks.get(symbol, 0.05))
+        qty = int(min(money, cash) // fill)
+        while qty > 0 and qty * fill + one_side_charges(qty * fill, True, c).total > cash:
+            qty -= 1
+        if qty == 0:
+            return
+        fee = one_side_charges(qty * fill, True, c)
+        cash -= qty * fill + fee.total
+        charges += fee.total
+        lot = Lot(symbol, qty, days[k].date(), qty * fill, fee)
+        lots.setdefault(symbol, []).append(lot)
+        buys.append(lot)
+
     for k in range(first, len(days)):
-        if k in decide:
+        sold_for_pause = False
+        if pending_pause:
+            for symbol in sorted(lots):
+                sell(symbol, sum(l.quantity for l in lots[symbol]), k,
+                     f"risk pause: fell {m.pause_fall_pct:g}% from its peak")
+            pending_pause, paused, sold_for_pause = False, True, True
+        if k in decide and not sold_for_pause:
+            if paused:
+                paused, peak = False, None
             t = decide[k]
             members = members_on(days[t].date())
             unseen = [s for s in members if s not in col or math.isnan(close_values[t, col[s]])]
@@ -156,48 +239,55 @@ def simulate(
             if variant == FILTERED and not market_ok(index_close, t, m.market_average_days):
                 plan_sells, plan_buys, reasons = sorted(lots), [], {s: "Nifty 50 below its 200-day average" for s in lots}
             else:
-                ranked = ranking(closes.iloc[: t + 1], t, members, m, steady=(variant == STEADY))
+                ranked = ranking(closes.iloc[: t + 1], t, members, m, kind=SCORE_OF[variant],
+                                 positive_only=(variant == ABSOLUTE))
                 rb = rebalance(set(lots), ranked, members, m)
-                plan_sells, plan_buys, reasons = list(rb.sells), list(rb.buys), rb.reasons
-            day = days[k].date()
+                plan_sells, plan_buys, reasons = list(rb.sells), list(rb.buys), dict(rb.reasons)
+                if variant == ABSOLUTE:
+                    own = scores(closes.iloc[: t + 1], t, members, m, "return")
+                    for symbol in plan_sells:
+                        if symbol in own and own[symbol] <= 0:
+                            reasons[symbol] = "own 12-to-1-month return not above zero"
             for symbol in plan_sells:
-                lot = lots.pop(symbol)
-                fill = sell_fill(price_at(open_values, symbol, k), c, ticks.get(symbol, 0.05))
-                value = lot.quantity * fill
-                fee = one_side_charges(value, False, c)
-                cash += value - fee.total
-                charges += fee.total
-                sales.append(Sale(symbol, lot.quantity, lot.bought, day, lot.value, value, lot.charges, fee, reasons[symbol]))
-            worth = cash + sum(l.quantity * price_at(open_values, s, k) for s, l in lots.items())
-            slot = worth / m.holdings
+                sell(symbol, sum(l.quantity for l in lots[symbol]), k, reasons[symbol])
+            worth = cash + held_value(open_values, k)
+            share = 1.0
+            if variant == MANAGED:
+                share = invested_share(closes.iloc[: t + 1], t, set(lots) | set(plan_buys), m)
+            slot = worth * share / m.holdings
+            band = m.rebalance_band_pct / 100
+            top_ups = []
+            if variant == MANAGED:
+                for symbol in sorted(lots):
+                    price = price_at(open_values, symbol, k)
+                    value = sum(l.quantity for l in lots[symbol]) * price
+                    if value > slot * (1 + band):
+                        sell(symbol, int((value - slot) // price), k, "trimmed to its target")
+                    elif value < slot * (1 - band):
+                        top_ups.append((symbol, slot - value))
             for symbol in plan_buys:
-                price = price_at(open_values, symbol, k)
-                if math.isnan(price):
-                    continue
-                fill = buy_fill(price, c, ticks.get(symbol, 0.05))
-                qty = int(min(slot, cash) // fill)
-                while qty > 0 and qty * fill + one_side_charges(qty * fill, True, c).total > cash:
-                    qty -= 1
-                if qty == 0:
-                    continue
-                fee = one_side_charges(qty * fill, True, c)
-                cash -= qty * fill + fee.total
-                charges += fee.total
-                lot = Lot(symbol, qty, day, qty * fill, fee)
-                lots[symbol] = lot
-                buys.append(lot)
-        held = sum(l.quantity * price_at(close_values, s, k) for s, l in lots.items())
+                buy(symbol, slot, k)
+            for symbol, money in top_ups:
+                buy(symbol, money, k)
+        held = held_value(close_values, k)
         equity[days[k]] = cash + held
         invested[days[k]] = held
+        if pause and not paused and held > 0:
+            peak = max(peak or equity[days[k]], equity[days[k]])
+            if equity[days[k]] < peak * (1 - m.pause_fall_pct / 100):
+                pending_pause = True
+                pauses.append(days[k].date())
 
     last = len(days) - 1
-    for symbol, lot in sorted(lots.items()):
-        fill = sell_fill(price_at(close_values, symbol, last), c, ticks.get(symbol, 0.05))
-        value = lot.quantity * fill
-        fee = one_side_charges(value, False, c)
-        cash += value - fee.total
-        charges += fee.total
-        sales.append(Sale(symbol, lot.quantity, lot.bought, days[last].date(), lot.value, value, lot.charges, fee, "end of the test"))
+    for symbol in sorted(lots):
+        for lot in list(lots[symbol]):
+            fill = sell_fill(price_at(close_values, symbol, last), c, ticks.get(symbol, 0.05))
+            value = lot.quantity * fill
+            fee = one_side_charges(value, False, c)
+            cash += value - fee.total
+            charges += fee.total
+            sales.append(Sale(symbol, lot.quantity, lot.bought, days[last].date(), lot.value, value, lot.charges, fee,
+                              "end of the test"))
     gains: dict[int, tuple[float, float]] = {}
     for sale in sales:
         year = financial_year(sale.sold)
@@ -205,7 +295,11 @@ def simulate(
         gains[year] = (short, long_ + sale.taxable_gain) if sale.long_term else (short + sale.taxable_gain, long_)
     tax = round(sum(y.tax for y in tax_by_year(gains, settings.tax)), 2)
     return Run(variant, universe, pd.Series(equity), pd.Series(invested), sales, buys, round(charges, 2), tax,
-               round(cash, 2), m.capital, gaps, rebalances, with_gaps)
+               round(cash, 2), m.capital, gaps, rebalances, with_gaps, pauses)
+
+
+def _scaled(ch: Charges, share: float) -> Charges:
+    return Charges(*(round(getattr(ch, f) * share, 2) for f in Charges.__dataclass_fields__))
 
 
 # --- figures ----------------------------------------------------------------
@@ -247,7 +341,8 @@ def fund_after_tax(fund: IndexFund, capital: float, settings: Settings) -> tuple
 
 
 def render(runs: dict[tuple[str, str], Run], fund: IndexFund, fund_equity: pd.Series, settings: Settings,
-           no_data: list[str], kept_gaps: dict, membership: Membership, start: date, end: date) -> str:
+           no_data: list[str], kept_gaps: dict, membership: Membership, start: date, end: date,
+           checks: dict | None = None) -> str:
     m = settings.momentum
     lines: list[str] = []
     add = lines.append
@@ -257,8 +352,11 @@ def render(runs: dict[tuple[str, str], Run], fund: IndexFund, fund_equity: pd.Se
     add("")
     add("- **The membership file has not been reviewed by you yet.** The Nifty 50 as it stood each month comes from "
         "config/nifty50_history.csv, built from Wikipedia's dated replacement list; check it before relying on this.")
-    add("- **No risk rule for momentum has been decided.** The ₹500 per trade, ₹1,000 a day and ₹2,000 total limits "
-        "were made for stop-loss swing trades and are not applied here.")
+    add(f"- **Risk rule (chosen by Claude at your request, docs/decisions.md):** momentum has its own capital and a "
+        f"pause that sells everything at a {m.pause_fall_pct:g}% fall from the peak, re-entering at the next monthly "
+        "rebalance. It applies to D, E and F. The ₹500 / ₹1,000 / ₹2,000 limits are for swing trades only.")
+    add("- **Worst-fall limit:** no worse than the Nifty 50 index fund's worst fall over the same period "
+        "(chosen by Claude at your request; your 1% returns if `backtest.max_drawdown_vs_index` is false).")
     add(f"- Development period only: first trades on {start}, last valuation on {end} (everything sold at that "
         f"close), with {rupees(m.capital)} in {m.holdings} slots. The untouched period from "
         f"{settings.backtest.holdout_start} was not read.")
@@ -268,29 +366,53 @@ def render(runs: dict[tuple[str, str], Run], fund: IndexFund, fund_equity: pd.Se
 
     add("## Results on the Nifty 50 as it stood each month")
     add("")
-    add(_table_header())
-    for variant in (PLAIN, FILTERED, STEADY):
-        add(_row(VARIANTS[variant], runs[(variant, "history")], settings))
     value, tax = fund_after_tax(fund, m.capital, settings)
     fall_rs, fall_pct = worst_fall(fund_equity)
+    add(_table_header())
+    for key in _history_keys(runs):
+        add(_row(_label(key), runs[key], settings, fall_pct))
     below, b_from, b_to = longest_below_peak(fund_equity)
     years = (fund.last_day - fund.first_day).days / 365.25
     add(f"| Nifty 50 index fund | {rupees(value)} | {rupees(tax)} | {rupees(value - tax)} | "
         f"{((value - tax) / m.capital) ** (1 / years) * 100 - 100:+.1f}% | (0.22% yearly fee) | "
-        f"{rupees(fall_rs)} ({fall_pct:.1f}%) | {below} days ({b_from} to {b_to}) | 0 | | — |")
+        f"{rupees(fall_rs)} ({fall_pct:.1f}%) | {below} days ({b_from} to {b_to}) | 0 | | 100% | — |")
     add("")
-    add(f"Worst-fall limit (yours): 1% of the most money in trades at once. The last column shows that limit for each "
-        "variant and whether its worst fall stayed within it.")
+    add(f"The last column compares each worst fall with the index fund's {fall_pct:.1f}%. Main version: "
+        "**D with the risk pause**, fixed before running; everything else is a comparison.")
+    add("")
+    add("## Pass test preview (development period only)")
+    add("")
+    add(f"The spec's test, which counts only on the untouched data: at least {settings.backtest.min_trades} completed "
+        "trades, a profit after all costs, and a worst fall within the limit. \"Beats the index\" is shown as well, "
+        "because otherwise the index fund is the better choice.")
+    add("")
+    add("| Strategy | Completed trades (a year) | Profit after costs | Worst fall vs index | Beats the index after tax | Risk pauses |")
+    add("| --- | ---: | --- | --- | --- | --- |")
+    fund_after = value - tax
+    for key in _history_keys(runs):
+        run = runs[key]
+        years = (run.equity.index[-1] - run.equity.index[0]).days / 365.25
+        f_rs, f_pct = worst_fall(run.equity)
+        add(f"| {_label(key)} | {run.completed_trades} ({run.completed_trades / years:.1f}) | "
+            f"{'yes' if run.final_value > run.capital else 'no'} | "
+            f"{'within' if f_pct <= fall_pct else 'worse'} ({f_pct:.1f}% vs {fall_pct:.1f}%) | "
+            f"{'yes' if run.after_tax > fund_after else 'no'} | "
+            f"{', '.join(str(d) for d in run.pauses) or 'none'} |")
+    add("")
+    add(f"At these rates, the four untouched years (2023 onward) would give far fewer than "
+        f"{settings.backtest.min_trades} completed trades, so momentum is likely to fail the spec's trade count "
+        "whatever its returns. That rule is yours to keep or adapt for a monthly strategy.")
     add("")
 
     add("## Yearly returns (point-in-time membership)")
     add("")
     fund_years = yearly(fund_equity, m.capital)
-    by_variant = {v: yearly(runs[(v, "history")].equity, m.capital) for v in (PLAIN, FILTERED, STEADY)}
-    add("| Year | A | B | C | Index fund |")
-    add("| --- | ---: | ---: | ---: | ---: |")
+    keys = _history_keys(runs)
+    by_variant = {key: yearly(runs[key].equity, m.capital) for key in keys}
+    add("| Year | " + " | ".join(_short(key) for key in keys) + " | Index fund |")
+    add("| --- |" + " ---: |" * (len(keys) + 1))
     for year in sorted(fund_years):
-        cells = [f"{by_variant[v].get(year, math.nan):+.1f}%" for v in (PLAIN, FILTERED, STEADY)]
+        cells = [f"{by_variant[key].get(year, math.nan):+.1f}%" for key in keys]
         add(f"| {year} | " + " | ".join(cells) + f" | {fund_years[year]:+.1f}% |")
     add("")
 
@@ -300,14 +422,16 @@ def render(runs: dict[tuple[str, str], Run], fund: IndexFund, fund_equity: pd.Se
         "past winners, so this flatters the result. Shown only to measure the bias; never used to choose.")
     add("")
     add(_table_header())
-    for variant in (PLAIN, FILTERED, STEADY):
-        add(_row(VARIANTS[variant] + " (today's list)", runs[(variant, "today")], settings))
+    today_keys = [k for k in runs if k[1] == "today"]
+    for key in today_keys:
+        add(_row(_label(key) + " (today's list)", runs[key], settings, fall_pct))
     add("")
     add("| Variant | After tax, point-in-time | After tax, today's list | Difference |")
     add("| --- | ---: | ---: | ---: |")
-    for variant in (PLAIN, FILTERED, STEADY):
-        a, b = runs[(variant, "history")].after_tax, runs[(variant, "today")].after_tax
-        add(f"| {variant} | {rupees(a)} | {rupees(b)} | {rupees(b - a)} |")
+    for key in today_keys:
+        twin = (key[0], "history", *key[2:])
+        a, b = runs[twin].after_tax, runs[key].after_tax
+        add(f"| {_short(key)} | {rupees(a)} | {rupees(b)} | {rupees(b - a)} |")
     add("")
 
     add("## Data gaps and survivorship")
@@ -328,29 +452,90 @@ def render(runs: dict[tuple[str, str], Run], fund: IndexFund, fund_equity: pd.Se
     add("- Membership changes come from Wikipedia and were not checked against NSE's press releases. NSE's temporary "
         "additions for demergers, if any, are not in that list.")
     add("")
+    if checks:
+        add("## Membership checks")
+        add("")
+        add(f"- Month-ends checked: {checks['months']}; every one has exactly 50 members: "
+            f"{'yes' if checks['all_50'] else 'NO, see ' + ', '.join(checks['not_50'])}.")
+        add("- An equal-weight basket of each month's members, compared month by month with the real Nifty 50 "
+            "(which is weighted by company size, so the two never match exactly):")
+        add("")
+        add("| Members used | Correlation of monthly returns | Tracking difference, yearly | Average gap a year |")
+        add("| --- | ---: | ---: | ---: |")
+        for name, row in checks["tracking"].items():
+            add(f"| {name} | {row['corr']:.3f} | {row['te']:.1f}% | {row['gap']:+.1f}% |")
+        add("")
+        better = checks["tracking"]["As it stood each month"]["te"] < checks["tracking"]["Today's list"]["te"]
+        add("The month-by-month list " + ("tracks the index more closely than today's list, as it should if it is right."
+            if better else "does NOT track the index more closely than today's list: check the file before relying on it."))
+        add("")
     return "\n".join(lines)
+
+
+def _history_keys(runs) -> list:
+    return [k for k in runs if k[1] == "history"]
+
+
+def _label(key) -> str:
+    variant, _, *rest = key
+    return VARIANTS[variant] + (", with risk pause" if rest and rest[0] == "pause" else
+                                ", no pause" if variant in (MANAGED, HIGH, ABSOLUTE) else "")
+
+
+def _short(key) -> str:
+    variant, _, *rest = key
+    return variant + ("+pause" if rest and rest[0] == "pause" else "")
 
 
 def _table_header() -> str:
     return ("| Strategy | End value before tax | Tax | After tax | Yearly, after tax | Charges | Worst fall | "
-            "Longest below a peak | Buys a year | Average holding | Within your 1% limit? |\n"
-            "| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | --- |")
+            "Longest below a peak | Buys a year | Average holding | Average in shares | Worst fall within the index's? |\n"
+            "| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | --- |")
 
 
-def _row(label: str, run: Run, settings: Settings) -> str:
+def _row(label: str, run: Run, settings: Settings, index_fall_pct: float) -> str:
     fall_rs, fall_pct = worst_fall(run.equity)
     below, b_from, b_to = longest_below_peak(run.equity)
     years = (run.equity.index[-1] - run.equity.index[0]).days / 365.25
     cagr = (run.after_tax / run.capital) ** (1 / years) * 100 - 100 if run.after_tax > 0 else math.nan
     holds = [(s.sold - s.bought).days for s in run.sales]
-    peak = float(run.invested.max())
-    limit = peak * settings.backtest.max_drawdown_pct / 100
-    verdict = f"{'yes' if fall_rs <= limit else 'no'}: limit {rupees(limit)}"
+    verdict = f"{'yes' if fall_pct <= index_fall_pct else 'no'} ({fall_pct:.1f}% vs {index_fall_pct:.1f}%)"
     return (
         f"| {label} | {rupees(run.final_value)} | {rupees(run.tax)} | {rupees(run.after_tax)} | {cagr:+.1f}% | "
         f"{rupees(run.charges)} | {rupees(fall_rs)} ({fall_pct:.1f}%) | {below} days ({b_from} to {b_to}) | "
-        f"{len(run.buys) / years:.1f} | {np.mean(holds):.0f} days | {verdict} |"
+        f"{len(run.buys) / years:.1f} | {np.mean(holds):.0f} days | {(run.invested / run.equity).mean() * 100:.0f}% | "
+        f"{verdict} |"
     )
+
+
+def membership_checks(membership: Membership, today: set[str], closes: pd.DataFrame, index: pd.DataFrame,
+                      start: date) -> dict:
+    """Count members per month-end, and compare equal-weight baskets of members with the Nifty 50."""
+    days = list(closes.index)
+    ends = [k for k in range(len(days) - 1) if days[k].month != days[k + 1].month and days[k].date() >= start]
+    not_50 = [str(days[k].date()) for k in ends if len(membership.on(days[k].date())) != 50]
+    index_close = pd.Series(index["close"].to_numpy(dtype=float), index=pd.DatetimeIndex(index["date"]))
+    values = closes.to_numpy(dtype=float)
+    col = {s: j for j, s in enumerate(closes.columns)}
+    tracking = {}
+    for name, members_on in (("As it stood each month", membership.on), ("Today's list", lambda d: today)):
+        diffs, basket, nifty = [], [], []
+        for a, z in zip(ends, ends[1:]):
+            rets = [values[z, col[s]] / values[a, col[s]] - 1 for s in members_on(days[a].date())
+                    if s in col and not math.isnan(values[a, col[s]]) and not math.isnan(values[z, col[s]])]
+            if not rets:
+                continue
+            r_basket = float(np.mean(rets))
+            r_nifty = float(index_close.iloc[z] / index_close.iloc[a] - 1)
+            basket.append(r_basket)
+            nifty.append(r_nifty)
+            diffs.append(r_basket - r_nifty)
+        tracking[name] = {
+            "corr": float(np.corrcoef(basket, nifty)[0, 1]),
+            "te": float(np.std(diffs, ddof=1) * math.sqrt(12) * 100),
+            "gap": float(np.mean(diffs) * 12 * 100),
+        }
+    return {"months": len(ends), "all_50": not not_50, "not_50": not_50, "tracking": tracking}
 
 
 def main() -> int:
@@ -376,11 +561,20 @@ def main() -> int:
     ticks = {symbol: s.tick_size for symbol, s in series.items()}
     index_close = index["close"].to_numpy(dtype=float)
     runs = {}
+    history, today_list = membership.on, (lambda d: frozenset(today))
     for variant in (PLAIN, FILTERED, STEADY):
-        runs[(variant, "history")] = simulate(variant, "history", opens, closes, index_close, membership.on,
-                                              ticks, settings, b.start)
-        runs[(variant, "today")] = simulate(variant, "today", opens, closes, index_close, lambda d: frozenset(today),
-                                            ticks, settings, b.start)
+        runs[(variant, "history")] = simulate(variant, "history", opens, closes, index_close, history, ticks, settings, b.start)
+    runs[(MANAGED, "history", "pause")] = simulate(MANAGED, "history", opens, closes, index_close, history, ticks,
+                                                   settings, b.start, pause=True)
+    runs[(MANAGED, "history")] = simulate(MANAGED, "history", opens, closes, index_close, history, ticks, settings, b.start)
+    for variant in (HIGH, ABSOLUTE):
+        runs[(variant, "history", "pause")] = simulate(variant, "history", opens, closes, index_close, history, ticks,
+                                                       settings, b.start, pause=True)
+    for variant in (PLAIN, FILTERED, STEADY):
+        runs[(variant, "today")] = simulate(variant, "today", opens, closes, index_close, today_list, ticks, settings, b.start)
+    for variant in (MANAGED, HIGH, ABSOLUTE):
+        runs[(variant, "today", "pause")] = simulate(variant, "today", opens, closes, index_close, today_list, ticks,
+                                                     settings, b.start, pause=True)
     first_day = runs[(PLAIN, "history")].equity.index[0].date()
     fund = index_fund(index, first_day, b.holdout_start, settings.benchmark.index_fund_expense_pct)
     rows = index[index["date"] >= pd.Timestamp(first_day)]
@@ -388,7 +582,9 @@ def main() -> int:
     fund_equity = pd.Series((rows["close"] / rows["open"].iloc[0] * fee * settings.momentum.capital).to_numpy(),
                             index=pd.DatetimeIndex(rows["date"]))
     last_day = runs[(PLAIN, "history")].equity.index[-1].date()
-    text = render(runs, fund, fund_equity, settings, sorted(set(no_data) & ever), kept_gaps, membership, first_day, last_day)
+    checks = membership_checks(membership, today, closes, index, b.start)
+    text = render(runs, fund, fund_equity, settings, sorted(set(no_data) & ever), kept_gaps, membership, first_day,
+                  last_day, checks)
     return _write(text, "momentum-development.md")
 
 

@@ -98,6 +98,7 @@ class BacktestSettings:
     holdout_start: date
     min_trades: int
     max_drawdown_pct: float  # worst fall allowed, as % of the most money in trades at once
+    max_drawdown_vs_index: bool  # instead: no worse than the index fund's worst fall
 
 
 @dataclass(frozen=True)
@@ -180,6 +181,12 @@ class MomentumSettings:
     lookback_days: int
     skip_days: int
     market_average_days: int
+    vol_target_pct: float
+    vol_days: int
+    max_invested_pct: float
+    rebalance_band_pct: float
+    high_days: int
+    pause_fall_pct: float
 
 
 @dataclass(frozen=True)

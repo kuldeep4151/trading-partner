@@ -79,6 +79,16 @@ def test_worst_fall_must_stay_within_1pct_of_the_money_in_trades(settings):
     assert all(c.passed for c in pass_checks(summarize(one_loss), 60_000, settings))  # ₹600 allowed
 
 
+def test_worst_fall_can_be_judged_against_the_index_fund(settings):
+    vs_index = replace(settings, backtest=replace(settings.backtest, max_drawdown_vs_index=True))
+    winners = [trade(f"S{i:03}", "2026-03-02", "2026-03-03", net=50) for i in range(150)]
+    losses = winners + [trade(f"L{i}", "2026-03-04", "2026-03-05", net=-1000) for i in range(5)]
+    s = summarize(losses)  # falls ₹5,000 from its peak
+    assert [c.passed for c in pass_checks(s, 20_000, vs_index, index_fall_pct=38.5)] == [True, True, True]  # 25%
+    assert not pass_checks(s, 10_000, vs_index, index_fall_pct=38.5)[2].passed  # 50% is worse than 38.5%
+    assert not pass_checks(s, 20_000, vs_index, index_fall_pct=None)[2].passed
+
+
 def test_summary_worst_fall_and_losing_streak():
     days = [("2026-03-02", "2026-03-03", 300), ("2026-03-03", "2026-03-04", -200), ("2026-03-04", "2026-03-05", -250),
             ("2026-03-05", "2026-03-06", 100), ("2026-03-06", "2026-03-09", -400)]

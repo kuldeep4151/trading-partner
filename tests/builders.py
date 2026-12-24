@@ -58,7 +58,7 @@ SPEC_VALUES = {
         "dp_charge_per_sell": 20,
         "slippage_pct": 0.1,
     },
-    "backtest": {"start": date(2012, 1, 1), "holdout_start": date(2023, 1, 1), "min_trades": 100, "max_drawdown_pct": 1.0},
+    "backtest": {"start": date(2012, 1, 1), "holdout_start": date(2023, 1, 1), "min_trades": 100, "max_drawdown_pct": 1.0, "max_drawdown_vs_index": False},
     "tax": {"stcg_pct": 20, "ltcg_pct": 12.5, "ltcg_exemption": 125000, "cess_pct": 4, "loss_carry_years": 8},
     "benchmark": {"index_fund_expense_pct": 0.22, "trend_filter_days": 200},
     "situation": {
@@ -121,6 +121,12 @@ SPEC_VALUES = {
         "lookback_days": 252,
         "skip_days": 21,
         "market_average_days": 200,
+        "vol_target_pct": 12.0,
+        "vol_days": 126,
+        "max_invested_pct": 100.0,
+        "rebalance_band_pct": 25.0,
+        "high_days": 252,
+        "pause_fall_pct": 25.0,
     },
 }
 
