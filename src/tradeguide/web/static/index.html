@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trading guide</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="simple">
+<header>
+  <span id="mode" class="badge">…</span>
+  <span id="data-time" class="muted"></span>
+</header>
+<ul id="notes" class="notes"></ul>
+
+<section id="card" class="card">
+  <p id="queue" class="muted"></p>
+  <h1 id="title">Loading…</h1>
+  <ol id="steps"></ol>
+  <div class="actions">
+    <button id="main" class="primary" hidden></button>
+    <button id="skip" class="link" hidden>Skip</button>
+  </div>
+  <form id="confirm-buy" class="confirm" hidden>
+    <h2>Confirm before recording</h2>
+    <label>Price you paid <input id="buy-price" type="number" step="0.05" min="0" required></label>
+    <label>Quantity <input id="buy-qty" type="number" step="1" min="1" required></label>
+    <p>Stop-loss: <b id="buy-stop"></b></p>
+    <p>Loss if the stop is hit: <b id="buy-loss"></b> before charges</p>
+    <p id="buy-limit" class="muted"></p>
+    <button class="primary" type="submit">Yes, I bought it</button>
+    <button class="link" type="button" id="buy-cancel">Back</button>
+  </form>
+  <form id="confirm-sell" class="confirm" hidden>
+    <h2>Confirm the sale</h2>
+    <label>Price you sold at <input id="sell-price" type="number" step="0.05" min="0" required></label>
+    <button class="primary" type="submit">Yes, I sold it</button>
+    <button class="link" type="button" id="sell-cancel">Back</button>
+  </form>
+  <p id="message" class="message" hidden></p>
+  <details id="why-box">
+    <summary>Why?</summary>
+    <ul id="why"></ul>
+  </details>
+</section>
+
+<section>
+  <h2>Holdings</h2>
+  <ul id="holdings" class="rows"></ul>
+  <h2>Upcoming setups</h2>
+  <p id="upcoming-note" class="muted"></p>
+  <ul id="upcoming" class="rows"></ul>
+  <ul id="blocked" class="rows warn"></ul>
+  <h2>Watching</h2>
+  <ul id="watching" class="rows"></ul>
+  <p><a href="/detail">Detailed screen</a></p>
+</section>
+
+<section id="sample-controls" class="controls" hidden>
+  <h2>Sample controls</h2>
+  <p class="muted">For trying the screens with made-up prices.</p>
+  <div class="grid">
+    <button data-action="wait">Price below trigger</button>
+    <button data-action="buy">Price above trigger</button>
+    <button data-action="too_high">Price too high</button>
+    <button data-action="stop">Price to the stop</button>
+    <button data-action="target">Price to the target</button>
+    <button data-action="stale">Stop price feed</button>
+    <button data-action="resume">Resume price feed</button>
+    <button data-action="mismatch">Holdings differ</button>
+    <button data-action="match">Holdings match</button>
+    <button data-action="reset">Start again</button>
+  </div>
+</section>
+<script src="/static/simple.js"></script>
+</body>
+</html>

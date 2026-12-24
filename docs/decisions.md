@@ -3,6 +3,44 @@
 Rulings on points the spec left open, and changes to it. Newest first. Every
 number named here lives in `config/settings.toml`.
 
+## 2026-12-24 · Stage 3: the screens (readings made while building, to review)
+
+- **Local web app, standard library only.** `python -m tradeguide.web` serves
+  the simple view at `/` and the detailed screen at `/detail` on
+  `127.0.0.1:8420`. No new dependency. It refuses any request whose Host is not
+  this computer and any post from another site, and sends a strict
+  content-security policy (no outside scripts, styles or CDNs).
+- **Order of instructions:** stale prices → holdings mismatch → sells → buys →
+  "Nothing to do now". One is shown at a time, with a count of those waiting.
+- **Gating.** A buy is shown only for a rule listed as passed in
+  `reports/final-test.json` (none yet), and never while money per trade is a
+  placeholder. Your data therefore shows "Nothing to do now". The sample session
+  (`--sample`) shows the engine's signals on made-up data, labelled "SAMPLE DATA.
+  The rules have not passed their tests: these signals are for trying the
+  screens only", with controls to move prices, stop the feed and fake a holdings
+  mismatch. Only the simple rules (breakout, hammer) feed the screens for now.
+- **Stale data.** In market hours (weekdays 09:15–15:30 India time; exchange
+  holidays not known yet) a quote older than 60 seconds, or no quote at all,
+  shows "Wait. Don't trade." and hides buys and upcoming setups. Stage 3 has no
+  live feed, so your data says "Wait" in market hours and "Nothing to do now"
+  after the close. The sample market is treated as always open.
+- **Buys.** "I bought it" opens a confirmation with price, quantity, stop-loss
+  and the loss at the stop. The app refuses a price outside trigger to highest
+  buy price, more shares than the rules allow, or a trade over the loss limits.
+  The target is 2R from the price you enter.
+- **Sells.** Shown when the price reaches the stop or target, or after 10
+  trading days held (weekdays; holidays not counted yet). The result is
+  recorded after estimated Angel One charges.
+- **Holdings.** Angel One's holdings are not read until stage 4; the screens say
+  so. When they are known and differ, advice waits until you confirm.
+- **Journal.** Every signal shown, skipped or bought, and every trade, goes to
+  `data/journal.sqlite` (0600, git-ignored). Sample sessions use
+  `data/journal-sample.sqlite`, so made-up trades never mix with real ones.
+- **Explanations** are fixed text templates filled with the engine's numbers and
+  rule-check details. No AI text.
+- **Stubbed for stage 4:** sound and desktop alerts, the live price feed, reading
+  holdings from Angel One, exchange holidays.
+
 ## 2026-12-24 · Swing-rule revisions: pre-registered before any run
 
 You asked to revise the swing rules. These revisions, their numbers and the

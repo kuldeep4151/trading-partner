@@ -1,0 +1,145 @@
+"""Build the screens' state for your data or for the sample session."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from functools import lru_cache
+from pathlib import Path
+from typing import Callable
+
+from ..candles import load_csv
+from ..demo import SAMPLE_DIR
+from ..engine import scan_day, scan_history
+from ..settings import Settings
+from .advice import App, Setup, passed_rules, sample_price
+from .journal import JOURNAL_PATH, SAMPLE_JOURNAL_PATH, Journal
+from .prices import ManualHoldings, ManualPrices, NoBrokerHoldings, NoFeed, india_now
+
+
+@lru_cache(maxsize=16)
+def _sample_scan(path: str, settings: Settings):
+    """The sample file's candles and its signals that passed every rule. Pure, so it is computed once."""
+    candles = load_csv(path)
+    return candles, [s for s in scan_history(candles, settings, Path(path).stem) if s.ok]
+
+
+class SampleSession:
+    """Made-up candles, with prices and holdings moved by the sample controls."""
+
+    def __init__(self, settings: Settings, journal_path: Path | str = SAMPLE_JOURNAL_PATH,
+                 clock: Callable[[], datetime] = india_now, sample_dir: Path = SAMPLE_DIR):
+        self.settings = settings
+        self.journal_path = Path(journal_path)
+        self.clock = clock
+        self.prices = ManualPrices(clock)
+        self.broker = ManualHoldings(None)
+        setups, watch, charts, last_day = [], [], {}, None
+        for path in sorted(Path(sample_dir).glob("*.csv")):
+            candles, signals = _sample_scan(str(path), settings)
+            symbol = path.stem
+            if signals:
+                sig = signals[-1]
+                t = int(candles.index[candles["date"] == sig.signal_date][0])
+                shown = candles.iloc[: t + 1].reset_index(drop=True)
+                setups.append(Setup(sig, shown, day_number=1))
+                self.prices.set(symbol, sample_price(sig, "wait"))
+            else:
+                shown = candles
+            charts[symbol] = shown
+            day = shown["date"].iloc[-1].date()
+            last_day = max(last_day, day) if last_day else day
+            watch.append({"symbol": symbol, "last_close": float(shown["close"].iloc[-1]), "date": str(day)})
+            if symbol not in self.prices.quotes:
+                self.prices.set(symbol, float(shown["close"].iloc[-1]))
+        self.app = App(
+            settings=settings,
+            sample=True,
+            setups=setups,
+            watchlist=watch,
+            data_time=f"Sample candles up to {last_day}; prices come from the sample controls.",
+            journal=Journal(self.journal_path),
+            prices=self.prices,
+            broker=self.broker,
+            clock=clock,
+            always_open=True,
+            candles_by_symbol=charts,
+        )
+
+    def control(self, action: str, symbol: str | None = None) -> dict:
+        """The sample controls: move a price, stop or resume the feed, fake a holdings mismatch, start over."""
+        app = self.app
+        if action == "stale":
+            self.prices.stop()
+            return {"ok": True, "message": "Sample price feed stopped. After 60 seconds the screens say wait."}
+        if action == "resume":
+            self.prices.resume()
+            return {"ok": True, "message": "Sample price feed running again."}
+        holdings = app.journal.holdings()
+        if action in ("mismatch", "match"):
+            current = {}
+            for h in holdings:
+                current[h.symbol] = current.get(h.symbol, 0) + h.quantity
+            if action == "mismatch":
+                first = (holdings[0].symbol if holdings else app.watchlist[0]["symbol"])
+                current[first] = current.get(first, 0) + 5
+            self.broker.value = current
+            app.journal.set_ack("holdings_ok", "")
+            return {"ok": True, "message": "Angel One holdings faked " + ("to differ." if action == "mismatch" else "to match.")}
+        if action == "reset":
+            self.journal_path.unlink(missing_ok=True)
+            self.__init__(self.settings, self.journal_path, self.clock)
+            return {"ok": True, "message": "Sample session started again."}
+        if symbol is None:  # default: the held share for stop/target, else the first signal
+            symbol = holdings[0].symbol if holdings and action in ("stop", "target") else (
+                app.setups[0].signal.symbol if app.setups else None)
+        setup = next((x for x in app.setups if x.signal.symbol == symbol), None)
+        holding = next((h for h in holdings if h.symbol == symbol), None)
+        if setup is None or action not in ("wait", "buy", "too_high", "stop", "target"):
+            return {"ok": False, "message": "Nothing to move for that control."}
+        price = sample_price(setup.signal, action, holding)
+        self.prices.set(setup.signal.symbol, price)
+        return {"ok": True, "message": f"Sample price of {setup.signal.symbol} set to ₹{price:,.2f}."}
+
+
+def live_app(settings: Settings, clock: Callable[[], datetime] = india_now, journal_path=JOURNAL_PATH) -> App:
+    """Your stored Angel One daily candles. There is no live price feed until stage 4."""
+    from ..data.adjust import load_actions
+    from ..data.history import load_history
+    from ..data.store import DB_PATH, Store
+    from ..data.watchlist import WatchlistError, load_watchlist
+
+    setups, watch, charts, last_day = [], [], {}, None
+    if DB_PATH.exists():
+        try:
+            symbols = [w.symbol for w in load_watchlist()]
+        except WatchlistError:
+            symbols = []
+        series, _ = load_history(Store(), symbols, load_actions())
+        valid = settings.entry.valid_days
+        for symbol, s in sorted(series.items()):
+            candles = s.candles
+            last = len(candles) - 1
+            for t in range(max(settings.levels.lookback_days, last - valid + 1), last + 1):
+                for sig in scan_day(candles, settings, symbol, t, s.tick_size):
+                    if sig.ok:
+                        setups.append(Setup(sig, candles.iloc[: t + 1].reset_index(drop=True), day_number=last - t + 1))
+            charts[symbol] = candles
+            day = candles["date"].iloc[-1].date()
+            last_day = max(last_day, day) if last_day else day
+            watch.append({"symbol": symbol, "last_close": float(candles["close"].iloc[-1]), "date": str(day)})
+    data_time = (f"Daily candles up to {last_day} (Angel One). No live prices yet: they arrive in stage 4."
+                 if last_day else "No Angel One data stored. Run: python -m tradeguide.data fetch")
+    return App(
+        settings=settings,
+        sample=False,
+        setups=setups,
+        watchlist=watch,
+        data_time=data_time,
+        journal=Journal(journal_path),
+        prices=NoFeed(),
+        broker=NoBrokerHoldings(),
+        clock=clock,
+        passed_rules=passed_rules(),
+        candles_by_symbol=charts,
+    )
+

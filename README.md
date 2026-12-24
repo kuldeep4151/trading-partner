@@ -21,6 +21,10 @@ shows pass or fail per rule. On real history for 2012–2022 neither rule makes 
 profit after costs, so neither may show buy signals. The final test on the
 untouched period has not been run.
 
+**Stage 3 of 6 built:** the simple view and the detailed screen, on this
+computer only. With your data they say "Nothing to do now" until a rule passes
+its final test; the sample session lets you click through every path.
+
 ## Setup
 
 ```sh
@@ -36,6 +40,18 @@ python3 -m venv .venv
 .venv/bin/python -m tradeguide.demo               # scan the sample data and print the setups
 .venv/bin/python -m tradeguide.backtest --sample  # backtest the sample data
 ```
+
+## The screens (stage 3)
+
+```sh
+.venv/bin/python -m tradeguide.web --sample   # made-up data with controls to try buy, skip, sell and stale data
+.venv/bin/python -m tradeguide.web            # your data
+```
+
+Open http://127.0.0.1:8420 (simple view, about 420 px wide, to sit beside
+Angel One) and http://127.0.0.1:8420/detail (detailed screen). The server
+listens on this computer only. Press Ctrl+C to stop it. Your journal is kept in
+`data/journal.sqlite`; the sample session uses `data/journal-sample.sqlite`.
 
 ## Real Angel One history (stage 2)
 
@@ -89,6 +105,7 @@ rule can pass.
 | `src/tradeguide/demo.py` | Prints what the rules find in the sample data |
 | `src/tradeguide/data/` | SmartAPI login and candles, instrument list, watchlist, SQLite store, split and bonus adjustment |
 | `src/tradeguide/backtest/` | Charges, trade simulation, loss limits, summary figures, the report |
+| `src/tradeguide/web/` | The screens: advice order, journal, prices and staleness, text templates, local server, static pages |
 | `config/corporate_actions.csv` | Your corrections for splits, bonuses and other price gaps |
 | `sample_data/` | Made-up candles from `scripts/make_sample_data.py` |
 | `tests/` | Unit tests |
