@@ -108,6 +108,15 @@ returns. After each month-end, and whenever you like:
 Keep `config/nifty50.csv` current: NSE changes the index each March and
 September, and each decision uses the list as it stands that day.
 
+The update is scheduled on this Mac every weekday at 17:00 (a launch agent; if
+the Mac is asleep, it runs on waking). You get a notification only when a
+monthly decision is recorded or an update fails; the log is
+`data/paper/update.log`.
+
+```sh
+.venv/bin/python scripts/schedule_paper.py status    # or install / remove
+```
+
 The final test on the untouched period (`--final`) runs once. A rule passes
 only with at least 100 trades, a profit after all costs, and a worst fall within
 `backtest.max_drawdown_pct` (1%) of the most money it had in trades at once.
