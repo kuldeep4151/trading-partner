@@ -3,6 +3,18 @@
 Rulings on points the spec left open, and changes to it. Newest first. Every
 number named here lives in `config/settings.toml`.
 
+## 2026-12-24 · Worst-fall limit and money per trade (your rulings)
+
+- **Worst fall:** at most **1% of the most money a rule had in trades at
+  once** (`backtest.max_drawdown_pct = 1.0`). It is measured on cumulative
+  profit after costs, from its highest point. For scale: one ₹500 stop-out on
+  ₹40,000 in trades already breaks it, and the Nifty 50 index fund fell 38% at
+  its worst over 2012–2022. In practice almost no rule with stop-losses of up to
+  ₹500 can pass at this limit.
+- **Money per trade:** to be decided later. ₹50,000 stays a backtest-only
+  placeholder (`money_per_trade_is_placeholder = true`), and the app must not
+  give real-trade instructions until you set it.
+
 ## 2026-12-24 · Event dates (your rulings)
 
 - **RBI:** rbi.org.in, approved, with acknowledgement. Scheduled policy

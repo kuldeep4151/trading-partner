@@ -97,7 +97,7 @@ class BacktestSettings:
     start: date
     holdout_start: date
     min_trades: int
-    max_drawdown: float  # 0 means not set yet, so no rule can pass
+    max_drawdown_pct: float  # worst fall allowed, as % of the most money in trades at once
 
 
 @dataclass(frozen=True)
@@ -237,8 +237,6 @@ def _validate(settings: Settings) -> None:
         for item in fields(group):
             value = getattr(group, item.name)
             if isinstance(value, (int, float)) and not isinstance(value, bool) and value <= 0:
-                if (section.name, item.name) == ("backtest", "max_drawdown") and value == 0:
-                    continue
                 raise SettingsError(f"{section.name}.{item.name} must be above 0")
     if settings.levels.min_touches < 2:
         raise SettingsError("levels.min_touches must be at least 2")

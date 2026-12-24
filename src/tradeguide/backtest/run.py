@@ -125,17 +125,19 @@ def _as_known_before(candles: pd.DataFrame, s: Series, end: date) -> pd.DataFram
     return cut
 
 
-def pass_checks(summary: Summary, settings: Settings) -> list[Check]:
-    """The build spec's pass test for one rule: enough trades, a profit after costs, an acceptable worst fall."""
+def pass_checks(summary: Summary, peak_capital: float, settings: Settings) -> list[Check]:
+    """The build spec's pass test for one rule: enough trades, a profit after costs, an acceptable worst fall.
+
+    The worst fall allowed is a percentage of the most money the rule had in trades at once.
+    """
     b = settings.backtest
-    if b.max_drawdown == 0:
-        fall = Check("Worst fall", False, f"{rupees(summary.max_drawdown)}; your limit is not set (backtest.max_drawdown).")
-    else:
-        fall = Check(
-            "Worst fall",
-            summary.max_drawdown <= b.max_drawdown,
-            f"{rupees(summary.max_drawdown)} (needs at most {rupees(b.max_drawdown)}).",
-        )
+    limit = peak_capital * b.max_drawdown_pct / 100
+    fall = Check(
+        "Worst fall",
+        summary.trades > 0 and summary.max_drawdown <= limit,
+        f"{rupees(summary.max_drawdown)} (needs at most {b.max_drawdown_pct:g}% of the "
+        f"{rupees(peak_capital)} in trades at once, {rupees(limit)}).",
+    )
     return [
         Check("Trades", summary.trades >= b.min_trades, f"{summary.trades} (needs at least {b.min_trades})."),
         Check("Profit after all costs", summary.net > 0, f"{rupees(summary.net)} (needs above ₹0)."),

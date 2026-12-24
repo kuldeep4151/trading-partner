@@ -70,11 +70,13 @@ def test_report_warns_about_survivorship_bias_on_real_data(settings):
     assert SURVIVORSHIP in render(result, settings, sample=False)
 
 
-def test_no_rule_can_pass_until_the_worst_fall_limit_is_set(settings):
-    good = summarize([trade(f"S{i:03}", "2026-03-02", "2026-03-03", net=50) for i in range(150)])
-    assert [c.passed for c in pass_checks(good, settings)] == [True, True, False]
-    chosen = replace(settings, backtest=replace(settings.backtest, max_drawdown=5000))
-    assert all(c.passed for c in pass_checks(good, chosen))
+def test_worst_fall_must_stay_within_1pct_of_the_money_in_trades(settings):
+    winners = [trade(f"S{i:03}", "2026-03-02", "2026-03-03", net=50) for i in range(150)]
+    assert all(c.passed for c in pass_checks(summarize(winners), 40_000, settings))
+    one_loss = winners + [trade("LOSS", "2026-03-04", "2026-03-05", net=-500)]
+    checks = pass_checks(summarize(one_loss), 40_000, settings)
+    assert [c.passed for c in checks] == [True, True, False]  # ₹500 fall > 1% of ₹40,000 (₹400)
+    assert all(c.passed for c in pass_checks(summarize(one_loss), 60_000, settings))  # ₹600 allowed
 
 
 def test_summary_worst_fall_and_losing_streak():

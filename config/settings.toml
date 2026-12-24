@@ -87,9 +87,9 @@ start = 2012-01-01
 holdout_start = 2023-01-01
 # Pass test, on the untouched period, for each rule on its own.
 min_trades = 100
-# Worst fall from a peak in cumulative profit, in rupees, that you accept.
-# NOT SET (0): no rule can pass until you choose this number.
-max_drawdown = 0
+# Worst fall from a peak in cumulative profit you accept, as a percentage of the
+# most money the rule had in trades at once (your ruling, 2026-12-24: 1%).
+max_drawdown_pct = 1.0
 
 [tax]
 # Today's rules for listed shares and equity funds (Finance (No. 2) Act 2024),
