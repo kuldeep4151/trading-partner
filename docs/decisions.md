@@ -3,6 +3,18 @@
 Rulings on points the spec left open, and changes to it. Newest first. Every
 number named here lives in `config/settings.toml`.
 
+## 2026-12-25 · Machine learning: pre-registered before any code
+
+Your approved plan: an ML model that may only skip momentum D's buys (main:
+ridge regression), and one that may only skip breakout and hammer signals
+(main: logistic regression), each with one comparison model. scikit-learn
+1.10.0 added and pinned. Stage 1 runs on the development period only; a part
+whose main model fails is dropped. A part that passes is paper-tested forward
+from 2027-01-29. Every feature, setting and pass mark is fixed in
+[ml-plan.md](ml-plan.md); every version ever tested is counted in
+[research-log.md](research-log.md) (30). No language model; nothing leaves this
+computer.
+
 ## 2026-12-24 · Next step after the final test (your instruction: "implement best of it")
 
 Chosen by Claude: (1) the app's answer stays "don't trade", now with the reason
