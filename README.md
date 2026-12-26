@@ -42,10 +42,10 @@ Every rule was fixed in writing before it was run
 | Situation-based logic | 2016–2022 | 2 trades; at least 100 are needed |
 | Momentum D, monthly | 2012–2022 | +10.7% a year after tax, against the index fund's +11.0%; worst fall 23.5% against 38.5% |
 | Momentum D, the one final test | 2023–2026 | **Failed**: worst fall 18.1% against the index fund's 15.8%; ₹6,41,002 after tax against ₹6,99,331 |
+| Machine learning that may only skip a rule's buys | 2015–2022 (walk-forward) | **Failed**: the momentum model's skill was too weak (t-statistic 1.89, needs 2) and it ended below plain D; the swing filter still lost money on every rule |
 | Momentum D, forward paper test | From 2026-12-31 | Running; judged after 36 monthly returns, in early 2030 ([paper-test.md](docs/paper-test.md)) |
 
-Considered and dropped before any code ran: intraday trading, and machine
-learning that would only skip a rule's signals.
+Considered and dropped before any code ran: intraday trading.
 
 ## Setup
 

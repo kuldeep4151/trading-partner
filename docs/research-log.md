@@ -15,6 +15,6 @@ The total feeds the deflated Sharpe ratio in the machine-learning reports.
 | 2026-12-24 | Development study: Nifty 200-day filter on breakout and hammer (2) | study-development.md |
 | 2026-12-24 | Breakout and hammer, as specified (2) | backtest-development.md |
 
-**Total: 30 registered, 26 judged.** The 4 machine-learning models were
-registered on 2026-12-25 and dropped on 2026-12-26 before any was run, so none
-was judged. They stay counted as registered, because they were planned.
+**Total: 30** (26 before machine learning, 4 machine-learning models). The
+machine-learning models were judged on 2026-12-25; both main models failed and
+were dropped (see decisions.md).

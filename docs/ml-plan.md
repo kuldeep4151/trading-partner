@@ -1,8 +1,9 @@
 # Machine learning: pre-registered plan
 
-Status: **dropped 2026-12-26, at your instruction, before any machine-learning
-model was run.** Kept unchanged below as the record of what was registered.
-See [decisions.md](decisions.md).
+Status: **stage 1 ran on 2026-12-25 and both main models failed, so both parts
+were dropped, as this plan requires.** The leftover code was removed on
+2026-12-26 at your instruction. The plan is kept unchanged below as the record
+of what was registered; the results are in [decisions.md](decisions.md).
 
 Status before that: **pre-registered 2026-12-25, before any machine-learning code was
 written or run.** Your approval: the plan of 2026-12-25 (ML stock picking for

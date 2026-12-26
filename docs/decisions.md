@@ -3,16 +3,30 @@
 Rulings on points the spec left open, and changes to it. Newest first. Every
 number named here lives in `config/settings.toml`.
 
-## 2026-12-26 · Machine learning dropped before any model ran (your instruction)
+## 2026-12-26 · Machine learning: failed its development test, dropped (your instruction)
 
-The plan of 2026-12-25 is dropped in full: no ML stock picking for momentum D
-and no ML filter on swing signals. No model was trained or run, so no result
-exists. The half-written code, its `[ml_momentum]` and `[ml_swing]` settings and
-the scikit-learn dependency were removed. [ml-plan.md](ml-plan.md) and
-[research-log.md](research-log.md) stay as the record of what was registered.
-Reason: every rule tested so far did worse than a Nifty 50 index fund, and
-each further version tested makes a lucky pass more likely. The forward paper
-test of momentum D is unchanged.
+**Correction.** The first version of this entry (commit 7b8deca) said no model
+had run. That was wrong. Stage 1 of [ml-plan.md](ml-plan.md) ran on
+2026-12-25, on the development period only, and both main models failed:
+
+| Model (main) | Pass marks it failed | Result |
+| --- | --- | --- |
+| Ridge, may only skip momentum D's buys (decisions 2015-03 to 2022-12) | Skill, after tax vs plain D, worst fall, after tax vs the index fund | Information coefficient 0.047, t-statistic 1.89 (needs 2). ₹8,26,373 after tax, against plain D's ₹8,32,984 and the index fund's ₹9,93,877. Worst fall 24.2% against D's 23.5% |
+| Logistic regression, may only skip breakout and hammer signals (2016–2022) | Profit after costs on every rule; worst fall on breakout and both; 100 trades on hammer | Breakout −₹34,013 on 294 trades; hammer −₹13,413 on 58; both −₹34,636 on 299 |
+
+The comparison models (gradient boosting) lost less but could not pass, by
+design. As the plan requires, both parts were dropped: no forward test, nothing
+on the screens. Reports stay on this computer in `reports/ml-momentum.md`,
+`reports/ml-swing.md` and `reports/ml-stage1.json`.
+
+The ML code was then deleted without being committed, but some pieces were
+left behind. They broke the scheduled paper update on 2026-12-25. On
+2026-12-26, at your instruction ("drop the ml work"), the leftovers were
+removed: the `[ml_momentum]` and `[ml_swing]` settings, the scikit-learn
+dependency and a hook in the momentum backtest. The deleted
+[ml-plan.md](ml-plan.md) and [research-log.md](research-log.md) were restored
+as the record. The forward paper test of momentum D is unchanged, and its
+update works again.
 
 ## 2026-12-25 · Intraday trading considered and dropped (your instruction)
 
