@@ -1,6 +1,10 @@
 # Machine learning: pre-registered plan
 
-Status: **pre-registered 2026-12-25, before any machine-learning code was
+Status: **dropped 2026-12-26, at your instruction, before any machine-learning
+model was run.** Kept unchanged below as the record of what was registered.
+See [decisions.md](decisions.md).
+
+Status before that: **pre-registered 2026-12-25, before any machine-learning code was
 written or run.** Your approval: the plan of 2026-12-25 (ML stock picking for
 momentum, an ML filter on swing signals, proof by a forward paper test,
 scikit-learn allowed). Every number here goes into `config/settings.toml`

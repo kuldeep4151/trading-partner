@@ -3,6 +3,17 @@
 Rulings on points the spec left open, and changes to it. Newest first. Every
 number named here lives in `config/settings.toml`.
 
+## 2026-12-26 · Machine learning dropped before any model ran (your instruction)
+
+The plan of 2026-12-25 is dropped in full: no ML stock picking for momentum D
+and no ML filter on swing signals. No model was trained or run, so no result
+exists. The half-written code, its `[ml_momentum]` and `[ml_swing]` settings and
+the scikit-learn dependency were removed. [ml-plan.md](ml-plan.md) and
+[research-log.md](research-log.md) stay as the record of what was registered.
+Reason: every rule tested so far did worse than a Nifty 50 index fund, and
+each further version tested makes a lucky pass more likely. The forward paper
+test of momentum D is unchanged.
+
 ## 2026-12-25 · Machine learning: pre-registered before any code
 
 Your approved plan: an ML model that may only skip momentum D's buys (main:
