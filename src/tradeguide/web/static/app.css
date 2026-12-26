@@ -412,6 +412,43 @@ fieldset.field legend { font-size: 13px; font-weight: 600; color: var(--text-2);
 .verdict > p { color: var(--text-2); }
 .checks .warn { color: var(--warn); }
 
+/* --- lessons and the monthly review ------------------------------------------------- */
+
+.learn-link { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 550; text-decoration: none;
+              margin-top: 10px; }
+.learn-link:hover { text-decoration: underline; }
+.learn-link .icon { width: 15px; height: 15px; }
+.card-head .learn-link { margin-top: 0; }
+.fact .learn-link { margin-top: 8px; }
+.checks small + .learn-link { margin-top: 2px; font-size: 12px; }
+.checks small + .learn-link .icon { width: 13px; height: 13px; }
+.callout .learn-link { margin-top: 6px; }
+.learn-line { margin-top: 12px; }
+
+.lesson { scroll-margin-top: 80px; }
+.lesson h2 { font-size: 18px; margin-bottom: 6px; }
+.lesson .summary { font-weight: 600; color: var(--text); margin-bottom: 10px; }
+.lesson p { color: var(--text-2); }
+.lesson p + p { margin-top: 10px; }
+.lesson h3 { font-size: 12px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em;
+             margin: 16px 0 6px; }
+.lesson ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; color: var(--text-2); }
+.lesson.current { box-shadow: 0 0 0 2px var(--primary), var(--shadow); }
+.toc { position: sticky; top: 76px; }
+@media (max-width: 960px) { .toc { position: static; order: -1; } }
+
+.month-pick { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.month-pick select { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line-strong);
+                     border-radius: 8px; padding: 6px 10px; }
+.notice.good .icon { color: var(--buy); }
+.columns.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 960px) { .columns.three { grid-template-columns: minmax(0, 1fr); } }
+.limits li.plain { grid-template-columns: 1fr auto; }
+.limits li.plain > span:first-child { display: none; }
+.card h3.muted + .limits, .card h3.muted + .rows { margin-top: 0; }
+.card .limits + h3.muted, .card .rows + h3.muted { margin-top: 16px; }
+.rows li p { color: var(--text-2); margin-top: 2px; }
+
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }

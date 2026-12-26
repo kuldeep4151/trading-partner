@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 from functools import lru_cache
 from pathlib import Path
 from typing import Callable
@@ -11,6 +11,7 @@ from ..candles import load_csv
 from ..demo import SAMPLE_DIR
 import numpy as np
 
+from ..backtest.costs import round_trip_charges
 from ..engine import scan_day, scan_history
 from ..invest import month_key, plan_from_form
 from ..settings import Settings
@@ -93,14 +94,17 @@ class SampleSession:
             fund = 100000 if action == "emergency_short" else SAMPLE_PLAN["emergency_fund"]
             store.save(plan_from_form({**SAMPLE_PLAN, "emergency_fund": fund}), now)
             return {"ok": True, "message": f"Sample emergency fund set to ₹{fund:,}."}
-        # Two losing trades, the last sold two trading days ago, so the pause and the review can be tried today.
-        sold = np.busday_offset(np.datetime64(now.date()), -2, roll="backward").astype(date)
+        # Two of your own ideas stopped out, the last sold two trading days ago, so the pause and the review can be
+        # tried today. Their results use the real charges, so the monthly review adds up.
+        last = np.busday_offset(np.datetime64(now.date()), -2, roll="backward")
         symbol = self.app.watchlist[0]["symbol"]
-        for n, net in enumerate((-350.0, -420.0)):
-            at = datetime.combine(sold - timedelta(days=1 - n), time(15, 0), tzinfo=now.tzinfo)
-            trade = self.app.journal.record_buy(f"sample-loss|{at.isoformat()}", symbol, 10, 100.0, 96.0, 108.0,
-                                                at - timedelta(days=3))
-            self.app.journal.record_sell(trade, 96.0, net, "stop", at)
+        for n, quantity in enumerate((50, 60)):
+            bought = datetime.combine(np.busday_offset(last, n - 4).astype(date), time(10, 0), tzinfo=now.tzinfo)
+            sold = datetime.combine(np.busday_offset(last, n - 1).astype(date), time(15, 0), tzinfo=now.tzinfo)
+            charges = round_trip_charges(quantity * 100.0, quantity * 93.0, self.settings.costs).total
+            trade = self.app.journal.record_buy(f"own|{symbol}|{bought.isoformat()}", symbol, quantity, 100.0, 93.0,
+                                                114.0, bought)
+            self.app.journal.record_sell(trade, 93.0, round(quantity * -7.0 - charges, 2), "stop", sold)
         return {"ok": True, "message": "Two losing sample trades added: the losing-streak pause is on."}
 
     def control(self, action: str, symbol: str | None = None) -> dict:
@@ -184,5 +188,17 @@ def live_app(settings: Settings, clock: Callable[[], datetime] = india_now, jour
         passed_rules=passed_rules(),
         candles_by_symbol=charts,
         plan_store=PlanStore(plan_path),
+        index_closes=_index_closes,
     )
+
+
+def _index_closes():
+    """The stored Nifty 50 closes by day, or None when none are stored."""
+    from ..data.history import load_index
+    from ..data.store import DB_PATH, Store
+
+    if not DB_PATH.exists():
+        return None
+    index = load_index(Store())
+    return None if index is None else index.set_index("date")["close"]
 

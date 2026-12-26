@@ -28,6 +28,9 @@ trade" is a normal result.
 - **Your plan and guardrails built:** a monthly SIP into a Nifty 50 index fund
   as the default answer, an emergency-fund check, a cap on trading money, a
   check for any trade idea, and a pause after losses until you review them.
+- **Lessons and the monthly review built:** twelve short lessons linked from
+  every screen, and a month-by-month review of what you did against what the
+  rules said, after charges, beside the Nifty 50.
 
 No rule has passed its tests, so with real data the app says "Nothing to do
 now". In every test, holding a Nifty 50 index fund did better after costs and
@@ -73,7 +76,7 @@ python3 -m venv .venv
 .venv/bin/python -m tradeguide.web            # your data
 ```
 
-Open http://127.0.0.1:8420. The top bar switches between five screens:
+Open http://127.0.0.1:8420. The top bar switches between seven screens:
 
 - **Today** (`/`): the one instruction to act on now (including your monthly
   SIP when it is due), your holdings with where the price sits between stop
@@ -89,6 +92,12 @@ Open http://127.0.0.1:8420. The top bar switches between five screens:
   screen. Every check is shown with its reason, and the verdict is "Don't
   trade" or "Within your limits, but no tested rule supports it". It never says
   "buy". A trade you place anyway can be recorded, so the limits count it.
+- **Review** (`/review`): one month at a time: your SIP, the trades you closed
+  and how each ended, the charges, the Nifty 50 on the same money over the same
+  days, and what the rules said against what you did. No score.
+- **Learn** (`/learn`): twelve short lessons in plain words, from "why the app
+  usually says Nothing to do" to the stop-loss, charges and what "tested"
+  means. Every screen links to the lesson it relates to.
 - **Charts and journal** (`/detail`): a searchable watchlist, the candle chart
   with support, resistance, trigger, stop and target (point at a day, or focus
   the chart and use the arrow keys, to read its prices; the same prices are in
@@ -194,6 +203,8 @@ returns and 50 completed trades instead of 100 trades.
 | `src/tradeguide/risk.py` | Tick rounding, quantity, target, daily and total limits |
 | `src/tradeguide/invest.py` | Your plan: emergency fund, SIP schedule, trading money cap |
 | `src/tradeguide/guard.py` | The checks for a trade idea, and the plan's blocks on the app's own buys |
+| `src/tradeguide/review.py` | The monthly review, worked out from the journal and your plan |
+| `src/tradeguide/web/lessons.py` | The lessons, as fixed text with their sources |
 | `src/tradeguide/engine.py` | The one rule engine shared by backtest and live |
 | `src/tradeguide/situation.py` | Situation-based logic: classify the stock, find setups, run every check in order |
 | `src/tradeguide/candles.py` | Loading and checking daily candles |

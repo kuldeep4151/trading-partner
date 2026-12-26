@@ -55,7 +55,7 @@ function verdict(v) {
     const [name, cls] = RESULT_ICONS[c.result];
     return el("li", {}, el("span", { class: cls }, icon(name)),
       el("div", {}, el("b", { text: c.name }), el("span", { class: "visually-hidden", text: " " + c.result }),
-        el("small", { text: c.detail })));
+        el("small", { text: c.detail }), c.result !== "pass" && c.learn ? learnLink(c.learn, "Learn why") : null));
   }));
   $("record").hidden = !v.can_record;
   $("verdict").hidden = false;

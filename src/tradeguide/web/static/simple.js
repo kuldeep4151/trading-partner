@@ -60,6 +60,8 @@ function instruction(ins, waiting) {
   $("why-box").hidden = !(ins.why && ins.why.length);
   $("main").hidden = !ins.button;
   if (ins.button) $("main").textContent = ins.button.label;
+  $("learn").hidden = !ins.learn;
+  $("learn").replaceChildren(...(ins.learn ? [learnLink(ins.learn)] : []));
   $("skip").hidden = !ins.skip;
 }
 
@@ -118,7 +120,8 @@ function guard(g) {
     const p = g.pause;
     pause.replaceChildren(icon("lock"), el("div", {},
       el("p", {}, el("b", { text: "Trading is paused. " }), p.reason),
-      p.can_review ? reviewButton(p) : el("p", { class: "muted", text: `You can review from ${niceDate(p.review_from)}, the next trading day after your last sale.` })));
+      p.can_review ? reviewButton(p) : el("p", { class: "muted", text: `You can review from ${niceDate(p.review_from)}, the next trading day after your last sale.` }),
+      g.learn_pause ? learnLink(g.learn_pause) : null));
   }
   const note = $("emergency-note");
   note.hidden = g.emergency.ok;

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trading guide: learn</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/"><img src="/static/icon.svg" alt="">Trading guide</a>
+    <nav class="nav" aria-label="Screens">
+      <a href="/">Today</a>
+      <a href="/plan">Plan</a>
+      <a href="/check">Check a trade</a>
+      <a href="/review">Review</a>
+      <a href="/detail">Charts and journal</a>
+      <a href="/momentum">Momentum</a>
+      <a href="/learn" aria-current="page">Learn</a>
+    </nav>
+    <div class="status-pills">
+      <span id="mode" class="pill"><span class="dot"></span><span>…</span></span>
+    </div>
+  </div>
+</header>
+
+<main class="page">
+  <div class="page-head">
+    <h1>Learn</h1>
+    <p class="muted">Short lessons in plain words. They explain; they never tell you to trade.</p>
+  </div>
+  <div class="columns">
+    <div id="lessons" class="stack"></div>
+    <aside class="stack toc">
+      <section class="card">
+        <div class="card-head"><h2>Lessons</h2></div>
+        <ol id="contents" class="rules"></ol>
+      </section>
+    </aside>
+  </div>
+</main>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="/static/common.js"></script>
+<script src="/static/learn.js"></script>
+</body>
+</html>

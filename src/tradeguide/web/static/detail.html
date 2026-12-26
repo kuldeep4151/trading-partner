@@ -15,8 +15,10 @@
       <a href="/">Today</a>
       <a href="/plan">Plan</a>
       <a href="/check">Check a trade</a>
+      <a href="/review">Review</a>
       <a href="/detail" aria-current="page">Charts and journal</a>
       <a href="/momentum">Momentum</a>
+      <a href="/learn">Learn</a>
     </nav>
     <div class="status-pills">
       <span id="market" class="pill" hidden><span class="dot"></span><span></span></span>
@@ -42,6 +44,7 @@
         </div>
         <p id="data-time" class="muted"></p>
         <div id="legend" class="legend"></div>
+        <a class="learn-link" href="/learn#reading-the-chart"><span data-icon="book"></span>Reading the chart</a>
         <div id="chart-box" class="chart-box">
           <svg id="chart" class="chart" viewBox="0 0 900 380" role="img" aria-label="Daily candles" tabindex="0"></svg>
           <div id="chart-tip" class="chart-tip" hidden></div>
@@ -68,7 +71,8 @@
       </section>
 
       <section class="card">
-        <div class="card-head"><h2>Past record</h2></div>
+        <div class="card-head"><h2>Past record</h2>
+          <a class="learn-link" href="/learn#tested-rules"><span data-icon="book"></span>What “tested” means here</a></div>
         <p id="record-source" class="muted section-note"></p>
         <div class="table-wrap">
           <table>

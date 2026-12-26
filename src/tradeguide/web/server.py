@@ -15,6 +15,7 @@ from importlib import resources
 from urllib.parse import parse_qs, urlparse
 
 from .advice import ActionError, App
+from . import lessons
 from .momentum import momentum_view
 from .session import SampleSession
 
@@ -25,6 +26,10 @@ STATIC = {
     "/momentum": ("momentum.html", "text/html; charset=utf-8"),
     "/plan": ("plan.html", "text/html; charset=utf-8"),
     "/check": ("check.html", "text/html; charset=utf-8"),
+    "/review": ("review.html", "text/html; charset=utf-8"),
+    "/learn": ("learn.html", "text/html; charset=utf-8"),
+    "/static/review.js": ("review.js", "text/javascript; charset=utf-8"),
+    "/static/learn.js": ("learn.js", "text/javascript; charset=utf-8"),
     "/static/plan.js": ("plan.js", "text/javascript; charset=utf-8"),
     "/static/check.js": ("check.js", "text/javascript; charset=utf-8"),
     "/static/momentum.js": ("momentum.js", "text/javascript; charset=utf-8"),
@@ -101,6 +106,12 @@ class _Handler(BaseHTTPRequestHandler):
                     return self._send(HTTPStatus.OK, app.plan_view())
                 if url.path == "/api/check":
                     return self._send(HTTPStatus.OK, app.check_view())
+                if url.path == "/api/review":
+                    month = parse_qs(url.query).get("month", [""])[0]
+                    return self._send(HTTPStatus.OK, app.review_view(month or None))
+                if url.path == "/api/lessons":
+                    return self._send(HTTPStatus.OK, {"mode": "SAMPLE DATA" if app.sample else "LIVE",
+                                                      "sample": app.sample, "lessons": lessons.as_json()})
                 if url.path == "/api/momentum":
                     return self._send(HTTPStatus.OK, momentum_view(app.settings, app.clock(), app.sample))
                 if url.path == "/api/detail":

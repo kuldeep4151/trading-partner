@@ -30,6 +30,7 @@ from typing import Callable
 import numpy as np
 import pandas as pd
 
+from .. import review
 from ..backtest.costs import round_trip_charges
 from ..engine import EntryStatus, entry_for_price
 from ..guard import SOURCES, Account, IdeaError, account_block, check_idea, idea_from_form, streak_detail
@@ -49,7 +50,7 @@ from ..levels import resistance_levels, support_levels
 from ..patterns import Signal
 from ..risk import check_new_trade, is_paused, round_to_tick, rupees, target_price
 from ..settings import PROJECT_ROOT, Settings
-from . import text
+from . import lessons, text
 from .journal import BOUGHT, CANCELLED, EXPIRED, SKIPPED, Holding, Journal
 from .plan_store import PlanStore
 from .prices import BrokerHoldings, PriceSource, market_open, stale_seconds
@@ -92,6 +93,7 @@ class App:
     always_open: bool = False  # the sample market never closes, so every path can be tried
     candles_by_symbol: dict[str, pd.DataFrame] = field(default_factory=dict)  # for the chart of watched shares
     plan_store: PlanStore | None = None  # your plan; without one, trades are blocked until you fill it in
+    index_closes: Callable[[], pd.Series | None] | None = None  # Nifty 50 closes by day, for the monthly review
 
     # --- the simple view ---------------------------------------------------
 
@@ -130,6 +132,7 @@ class App:
         else:
             queue = sells + sip + buys
         instruction = queue[0] if queue else dict(kind="nothing", **text.NOTHING, why=[])
+        instruction = {**instruction, "learn": lessons.link(lessons.FOR_INSTRUCTION.get(instruction["kind"]))}
         return {
             "mode": "SAMPLE DATA" if self.sample else "LIVE",
             "data_time": self.data_time,
@@ -292,6 +295,7 @@ class App:
             "cap": {"in_trades": account.money_in_trades,
                     "cap": trading_cap(plan, self.settings.invest) if plan else None},
             "pause": self._pause(account, now),
+            "learn_pause": lessons.link("losing-streaks"),
         }
 
     def plan_view(self) -> dict:
@@ -377,7 +381,8 @@ class App:
         self.journal.record_check(idea.symbol, idea.source, idea.buy_price, idea.stop, idea.quantity, verdict.title,
                                   failed, now)
         return {"idea": vars(idea), "title": verdict.title, "summary": verdict.summary, "allowed": verdict.allowed,
-                "checks": [vars(c) for c in verdict.checks], "money": verdict.money,
+                "checks": [{**vars(c), "learn": lessons.link(lessons.FOR_CHECK.get(c.name))} for c in verdict.checks],
+                "money": verdict.money,
                 "loss_at_stop": verdict.loss_at_stop, "charges": verdict.charges,
                 "max_quantity": verdict.max_quantity, "can_record": 0 < idea.stop < idea.buy_price}
 
@@ -398,6 +403,22 @@ class App:
                                        f"Place the stop-loss at {rupees(idea.stop)} now if it is not in yet. Target "
                                        f"{rupees(target)}, or sell after {self.settings.exit.max_holding_days} "
                                        "trading days. Today tracks it from now on."}
+
+    def review_view(self, month: str | None = None) -> dict:
+        """The monthly review for `month` (YYYY-MM), this month by default."""
+        now = self.clock()
+        month = month or month_key(now.date())
+        if not review.MONTH.match(month):
+            raise ActionError("Choose a month as YYYY-MM.")
+        trades, signals = self.journal.trades(), self.journal.signals()
+        checks, reviews = self.journal.checks(limit=None), self.journal.reviews()
+        sips = self.plan_store.sips() if self.plan_store else []
+        closes = self.index_closes() if self.index_closes else None
+        out = review.monthly(month, now.date(), trades, signals, checks, reviews, sips, self._plan(), closes,
+                             self.settings.exit.max_holding_days)
+        out.update(mode="SAMPLE DATA" if self.sample else "LIVE", sample=self.sample,
+                   months=review.months_with_activity(now.date(), trades, signals, checks, reviews, sips))
+        return out
 
     def reviewed(self, note: str) -> dict:
         now = self.clock()

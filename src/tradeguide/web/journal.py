@@ -125,6 +125,12 @@ class Journal:
             ).fetchall()
         return [Holding(r[0], r[1], r[2], r[3], r[4], r[5], r[6], datetime.fromisoformat(r[7])) for r in rows]
 
+    def trades(self) -> list[dict]:
+        """Every trade, open and closed, oldest first."""
+        with closing(self._db()) as db:
+            db.row_factory = sqlite3.Row
+            return [dict(r) for r in db.execute("SELECT * FROM trades ORDER BY bought_at").fetchall()]
+
     def closed_trades(self) -> list[dict]:
         with closing(self._db()) as db:
             db.row_factory = sqlite3.Row
@@ -176,10 +182,11 @@ class Journal:
                        (now.isoformat(timespec="seconds"), symbol, source, buy_price, stop, quantity, verdict,
                         ", ".join(failed)))
 
-    def checks(self, limit: int = 10) -> list[dict]:
+    def checks(self, limit: int | None = 10) -> list[dict]:
+        """Trade checks, newest first; all of them with limit=None."""
         with closing(self._db()) as db:
             db.row_factory = sqlite3.Row
-            rows = db.execute("SELECT * FROM checks ORDER BY rowid DESC LIMIT ?", (limit,)).fetchall()
+            rows = db.execute("SELECT * FROM checks ORDER BY rowid DESC LIMIT ?", (-1 if limit is None else limit,)).fetchall()
         return [dict(r) for r in rows]
 
     # --- acknowledgements --------------------------------------------------

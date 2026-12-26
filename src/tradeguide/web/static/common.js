@@ -52,6 +52,7 @@ const ICONS = {
   chart: ["M4 19h16", "M6 15l4-4 3 3 5-6"],
   close: ["M6 6l12 12", "M18 6L6 18"],
   chevron: ["M9 6l6 6-6 6"],
+  book: ["M4 4h6a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4z", "M20 4h-6a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h7z"],
 };
 
 function icon(name) {
@@ -114,4 +115,9 @@ function limitRows(g) {
     row(g.cap.cap != null && g.cap.in_trades <= g.cap.cap, "Money in trades",
       g.cap.cap == null ? "Needs your plan" : `${wholeRupees(g.cap.in_trades)} of ${wholeRupees(g.cap.cap)}`),
   ];
+}
+
+// A link to a lesson, from the {slug, title, href} the server sends.
+function learnLink(learn, text) {
+  return el("a", { class: "learn-link", href: learn.href }, icon("book"), text || learn.title);
 }

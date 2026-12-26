@@ -313,7 +313,7 @@ def test_sample_controls_do_not_exist_outside_the_sample_session(settings, tmp_p
 def test_every_page_loads_only_its_own_files_and_nothing_inline(server):
     import re
 
-    for page in ("/", "/plan", "/check", "/detail", "/momentum"):
+    for page in ("/", "/plan", "/check", "/review", "/learn", "/detail", "/momentum"):
         status, _, body = call(server, page)
         html = body.decode()
         assert status == 200
@@ -523,10 +523,11 @@ def test_plan_file_is_readable_by_you_only(tmp_path):
     assert stat.S_IMODE((tmp_path / "plan.sqlite").stat().st_mode) == 0o600
 
 
-def test_every_screen_links_the_plan_and_check_screens(server):
-    for page in ("/", "/plan", "/check", "/detail", "/momentum"):
+def test_every_screen_links_every_other_screen(server):
+    pages = ("/", "/plan", "/check", "/review", "/detail", "/momentum", "/learn")
+    for page in pages:
         body = call(server, page)[2]
-        assert b'href="/plan"' in body and b'href="/check"' in body
+        assert all(f'href="{other}"'.encode() in body for other in pages), page
 
 
 def test_delete_plan_removes_only_the_plan_files(tmp_path, monkeypatch):
@@ -541,3 +542,66 @@ def test_delete_plan_removes_only_the_plan_files(tmp_path, monkeypatch):
     monkeypatch.setattr(plan_store, "SAMPLE_PLAN_PATH", sample)
     assert cli.main(["delete", "--plan", "--yes"]) == 0
     assert not plan.exists() and not sample.exists() and market.exists()
+
+
+# --- lessons and the monthly review (docs/decisions.md, 2026-12-26) ---------------------------
+
+
+def test_each_instruction_links_its_lesson(sample):
+    assert instruction(sample)["learn"]["href"] == "/learn#nothing-to-do"
+    sample.control("buy")
+    assert instruction(sample)["learn"]["href"] == "/learn#risk-per-trade"
+    sample.control("sip_due")
+    assert instruction(sample)["learn"]["slug"] == "index-fund-sip"
+
+
+def test_failed_checks_link_the_lesson_that_explains_them(server):
+    verdict = json.loads(call(server, "/api/check", {"symbol": "DEMOA", "source": "fno", "buy_price": 700,
+                                                     "stop": 690, "quantity": 7})[2])
+    learn = {c["name"]: c["learn"]["slug"] for c in verdict["checks"]}
+    assert learn["Source"] == "tips-fno-intraday" and learn["Charges"] == "costs" and learn["Stop-loss"] == "stop-loss"
+
+
+def test_fixed_lesson_links_use_the_lessons_real_titles():
+    import re
+    from html import unescape
+    from importlib import resources
+
+    from tradeguide.web.lessons import BY_SLUG
+
+    static = resources.files("tradeguide.web").joinpath("static")
+    found = 0
+    for page in static.iterdir():
+        if page.name.endswith(".html"):
+            for slug, inner in re.findall(r'<a class="learn-link" href="/learn#([a-z-]+)">(.*?)</a>', page.read_text()):
+                assert unescape(re.sub(r"<[^>]+>", "", inner)).strip() == BY_SLUG[slug].title, (page.name, slug)
+                found += 1
+    assert found >= 8
+
+
+def test_lessons_api(server):
+    data = json.loads(call(server, "/api/lessons")[2])
+    assert data["mode"] == "SAMPLE DATA" and len(data["lessons"]) == 12
+    assert data["lessons"][7]["sources"][0]["url"].startswith("https://www.sebi.gov.in/")
+
+
+def test_monthly_review_of_the_sample_session(server):
+    call(server, "/api/sample", {"action": "losses"})
+    r = json.loads(call(server, "/api/review")[2])
+    assert r["month"] == r["months"][0] and r["sip"]["recorded"] == 10000
+    assert r["totals"]["count"] >= 1 and r["totals"]["net"] < 0
+    assert not r["index_available"]  # the sample session has no index prices
+    assert any("after charges" in n["text"] for n in r["notes"])
+    status, _, body = call(server, "/api/review?month=2026-13")
+    assert status == 400 and "YYYY-MM" in json.loads(body)["error"]
+
+
+def test_review_compares_with_the_stored_index(settings, tmp_path, clock):
+    import pandas as pd
+
+    app = live(settings, tmp_path, clock)
+    app.index_closes = lambda: pd.Series([100.0, 110.0], index=pd.to_datetime(["2026-12-21", "2026-12-23"]))
+    trade = app.journal.record_buy("own|TEST|x", "TEST", 10, 100, 96, 108, clock() - timedelta(days=2))
+    app.journal.record_sell(trade, 104, 20.0, "other", clock())
+    r = app.review_view("2026-12")
+    assert r["trades"][0]["index_move"] == 100.0 and r["index_available"]  # ₹1,000 moved with the index's 10%

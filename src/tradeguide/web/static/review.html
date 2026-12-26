@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trading guide: monthly review</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/"><img src="/static/icon.svg" alt="">Trading guide</a>
+    <nav class="nav" aria-label="Screens">
+      <a href="/">Today</a>
+      <a href="/plan">Plan</a>
+      <a href="/check">Check a trade</a>
+      <a href="/review" aria-current="page">Review</a>
+      <a href="/detail">Charts and journal</a>
+      <a href="/momentum">Momentum</a>
+      <a href="/learn">Learn</a>
+    </nav>
+    <div class="status-pills">
+      <span id="mode" class="pill"><span class="dot"></span><span>…</span></span>
+    </div>
+  </div>
+</header>
+
+<main class="page">
+  <div class="page-head">
+    <h1>Monthly review</h1>
+    <label class="month-pick"><span>Month</span><select id="month" aria-label="Month to review"></select></label>
+  </div>
+  <div class="stack">
+    <section class="card">
+      <div class="card-head"><h2 id="review-title">Loading…</h2><span id="to-date" class="muted"></span></div>
+      <div id="notes" class="notices"></div>
+    </section>
+
+    <div class="facts">
+      <div class="fact">
+        <div class="label"><span data-icon="calendar"></span>Monthly SIP</div>
+        <div id="f-sip" class="value"></div><div id="f-sip-sub" class="sub"></div>
+      </div>
+      <div class="fact">
+        <div class="label"><span data-icon="chart"></span>Trades closed</div>
+        <div id="f-trades" class="value"></div><div id="f-trades-sub" class="sub"></div>
+      </div>
+      <div class="fact">
+        <div class="label"><span data-icon="check"></span>Result after charges</div>
+        <div id="f-net" class="value"></div><div id="f-net-sub" class="sub"></div>
+      </div>
+      <div class="fact">
+        <div class="label"><span data-icon="info"></span>Nifty 50, same money and days</div>
+        <div id="f-index" class="value"></div><div id="f-index-sub" class="sub"></div>
+      </div>
+    </div>
+
+    <section class="card">
+      <div class="card-head"><h2>Trades closed</h2>
+        <a class="learn-link" href="/learn#costs"><span data-icon="book"></span>What charges do to small trades</a></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Share</th><th>From</th><th>Bought</th><th>Sold</th><th class="r">Days</th><th>How it ended</th>
+            <th class="r">Result after charges</th><th class="r">Charges</th><th class="r">Nifty 50, same money</th></tr></thead>
+          <tbody id="trades"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="columns three">
+      <section class="card">
+        <div class="card-head"><h2>What the rules said</h2></div>
+        <ul id="signals" class="limits"></ul>
+        <h3 class="muted">How trades ended</h3>
+        <ul id="exits" class="limits"></ul>
+      </section>
+      <section class="card">
+        <div class="card-head"><h2>Your trade checks</h2></div>
+        <ul id="checks" class="limits"></ul>
+        <h3 class="muted">Placed after “Don't trade”</h3>
+        <ul id="after-dont" class="rows"></ul>
+      </section>
+      <section class="card">
+        <div class="card-head"><h2>Reviews you wrote</h2></div>
+        <ul id="reviews" class="rows"></ul>
+        <a class="learn-link" href="/learn#losing-streaks"><span data-icon="book"></span>Losing streaks and the review</a>
+      </section>
+    </div>
+  </div>
+</main>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="/static/common.js"></script>
+<script src="/static/review.js"></script>
+</body>
+</html>
