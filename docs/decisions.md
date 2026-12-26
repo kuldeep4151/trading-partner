@@ -3,6 +3,59 @@
 Rulings on points the spec left open, and changes to it. Newest first. Every
 number named here lives in `config/settings.toml`.
 
+## 2026-12-26 · Phase 2: lessons and the monthly review (readings, to review)
+
+Your instruction: "next", phase 2 of the plan. Screens only: no rule, number
+or gate changes, and nothing new is stored. The charges check stays at 10%, as
+recorded, until you decide otherwise.
+
+**Learn (`/learn`).** Twelve short lessons in plain words, as fixed text in
+`web/lessons.py`:
+- why the app usually says "Nothing to do";
+- index funds and the SIP;
+- the emergency fund;
+- risk per trade;
+- the stop-loss;
+- charges;
+- what "tested" means;
+- tips, F&O and intraday;
+- losing streaks and the review;
+- reading the chart;
+- momentum and the paper test;
+- why large shares only.
+
+Every figure in them comes from this project's records (this file, the README)
+or a linked source: SEBI's two studies of individual traders. Each screen links
+to the lesson it relates to:
+- Today's instruction, by its kind;
+- the "Before you trade" card and the pause;
+- each failed or warned check on Check a trade;
+- the Plan cards, the chart, the past record and the momentum page.
+
+Lessons explain; they never recommend a trade.
+
+**Review (`/review`)**, one month at a time: this month by default, or any
+month with activity.
+
+- **Your SIP:** what you recorded against your plan, and the streak.
+- **Trades closed that month:**
+  - where each came from: an app signal, or the source chosen on Check a trade;
+  - days held and how it ended: stop, target, time limit (held for at least
+    `exit.max_holding_days`), or sold early by hand;
+  - result after charges, and the charges (the result before charges minus the
+    recorded result after them).
+- **The index fund alongside:** the Nifty 50's move on the same money over the
+  same days, from its stored closes (buy day to sale day), before fund costs.
+  Not shown in the sample session, which has no index prices. Trades the stored
+  closes do not reach yet are left out of the total, and the page says so.
+- **What the rules said and what you did:**
+  - that month's signals, by status;
+  - trade checks, by verdict;
+  - trades recorded after a "Don't trade" verdict, matched to the latest check
+    before them with the same share, prices and quantity;
+  - the reviews you wrote.
+- **Notes:** a few fixed-text sentences from these numbers. No score.
+
 ## 2026-12-26 · Phase 1: your plan and guardrails (fixed before any code)
 
 Your approval ("go") of the phase 1 plan: for you only, on this computer. No
