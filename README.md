@@ -1,5 +1,7 @@
 # Trading guide
 
+[![tests](https://github.com/kuldeep4151/trading-partner/actions/workflows/tests.yml/badge.svg)](https://github.com/kuldeep4151/trading-partner/actions/workflows/tests.yml)
+
 A personal app that says when to buy, sell or do nothing in large NSE shares,
 with a plain reason and a known risk for every trade. You place every order
 yourself in Angel One. **The app never places, changes or cancels orders.**
@@ -10,20 +12,40 @@ trade" is a normal result.
 - Build spec: [docs/spec.md](docs/spec.md)
 - Rulings and changes to the spec: [docs/decisions.md](docs/decisions.md)
 
+![The Today screen with a sample buy signal](docs/images/today.png)
+
+*The Today screen in the sample session: made-up prices, labelled as such.*
+
 ## Status
 
-**Stage 1 of 6 done:** indicators, the breakout and hammer-at-support patterns,
-risk sizing and entry rules, on made-up sample data.
+- **Stage 1 of 6 done:** indicators, the breakout and hammer-at-support
+  patterns, risk sizing and entry rules, on made-up sample data.
+- **Stage 2 of 6 done:** Angel One history download, local storage, split and
+  bonus adjustment, and backtests with charges, slippage, tax and loss limits
+  that show pass or fail per rule.
+- **Stage 3 of 6 built:** the screens, on this computer only. It counts as done
+  once you have clicked through the buy, skip, sell and stale-data paths.
 
-**Stage 2 of 6 done:** Angel One history download, local storage, split and
-bonus adjustment, and a backtest with charges, slippage and loss limits that
-shows pass or fail per rule. On real history for 2012–2022 neither rule makes a
-profit after costs, so neither may show buy signals. The final test on the
-untouched period has not been run.
+No rule has passed its tests, so with real data the app says "Nothing to do
+now". In every test, holding a Nifty 50 index fund did better after costs and
+tax. Stage 4 (live prices) waits until a rule passes.
 
-**Stage 3 of 6 built:** the simple view and the detailed screen, on this
-computer only. With your data they say "Nothing to do now" until a rule passes
-its final test; the sample session lets you click through every path.
+## Results
+
+Every rule was fixed in writing before it was run
+([decisions.md](docs/decisions.md)), and costs, slippage and tax are included.
+
+| What was tested | Period | Result |
+| --- | --- | --- |
+| Breakout and hammer at support, as specified | 2012–2022 | Lost money after costs: breakout −₹56,926 on 558 trades, hammer −₹52,670 on 368 |
+| Three revisions of both rules | 2012–2022 | None passed |
+| Situation-based logic | 2016–2022 | 2 trades; at least 100 are needed |
+| Momentum D, monthly | 2012–2022 | +10.7% a year after tax, against the index fund's +11.0%; worst fall 23.5% against 38.5% |
+| Momentum D, the one final test | 2023–2026 | **Failed**: worst fall 18.1% against the index fund's 15.8%; ₹6,41,002 after tax against ₹6,99,331 |
+| Momentum D, forward paper test | From 2026-12-31 | Running; judged after 36 monthly returns, in early 2030 ([paper-test.md](docs/paper-test.md)) |
+
+Considered and dropped before any code ran: intraday trading, and machine
+learning that would only skip a rule's signals.
 
 ## Setup
 
@@ -66,6 +88,16 @@ The top bar always shows LIVE or SAMPLE DATA and whether the market is open.
 The screens follow your computer's light or dark setting. The server listens on
 this computer only. Press Ctrl+C to stop it. Your journal is kept in
 `data/journal.sqlite`; the sample session uses `data/journal-sample.sqlite`.
+
+| Recording a buy | Charts and journal |
+| --- | --- |
+| ![The buy confirmation form](docs/images/confirm-buy.png) | ![The candle chart with levels and a day's prices](docs/images/charts.png) |
+| **Momentum, in dark mode** | **Today, at phone width** |
+| ![The momentum page: final test failed, paper test waiting](docs/images/momentum-dark.png) | ![The Today screen in a narrow window](docs/images/today-phone.png) |
+
+The buy form checks the price and quantity against the rules as you type, and
+says the app cannot place orders. The screenshots use the sample session's
+made-up prices; the momentum page shows only the test results above.
 
 ## Real Angel One history (stage 2)
 
@@ -131,9 +163,11 @@ monthly decision is recorded or an update fails; the log is
 .venv/bin/python scripts/schedule_paper.py status    # or install / remove
 ```
 
-The final test on the untouched period (`--final`) runs once. A rule passes
-only with at least 100 trades, a profit after all costs, and a worst fall within
-`backtest.max_drawdown_pct` (1%) of the most money it had in trades at once.
+The final test on the untouched period (`--final`) ran once, on 2026-12-24, and
+is not run again. A swing rule passes only with at least 100 trades, a profit
+after all costs, and a worst fall no worse than the Nifty 50 index fund's over
+the same period (`backtest.max_drawdown_vs_index`). Momentum needs 36 monthly
+returns and 50 completed trades instead of 100 trades.
 
 ## Layout
 
@@ -154,4 +188,5 @@ only with at least 100 trades, a profit after all costs, and a worst fall within
 | `src/tradeguide/web/` | The screens: advice order, journal, prices and staleness, text templates, local server, static pages |
 | `config/corporate_actions.csv` | Your corrections for splits, bonuses and other price gaps |
 | `sample_data/` | Made-up candles from `scripts/make_sample_data.py` |
-| `tests/` | Unit tests |
+| `tests/` | Unit tests, run on every push by `.github/workflows/tests.yml` |
+| `docs/images/` | Screenshots of the screens, from the sample session |
