@@ -3,6 +3,79 @@
 Rulings on points the spec left open, and changes to it. Newest first. Every
 number named here lives in `config/settings.toml`.
 
+## 2026-12-26 · Phase 1: your plan and guardrails (fixed before any code)
+
+Your approval ("go") of the phase 1 plan: for you only, on this computer. No
+rule, backtest or paper test changes. The new guardrails act on the screens
+only; the risk code the backtests use is not changed, so every result stays
+the same. Numbers are in `[invest]` and `[guard]`.
+
+**Your figures.** Monthly expenses, emergency fund, monthly SIP amount and day
+(1–28), your index fund's value and the money you keep for trading. Saved in
+`data/plan.sqlite` (readable by you only, git-ignored); the sample session uses
+`data/plan-sample.sqlite`. Every save is kept, never overwritten. Personal
+figures never go in `config/`, because the repository is public.
+`python -m tradeguide.data delete --plan` deletes them.
+
+**Plan tab (`/plan`)**
+
+- Emergency fund target: `emergency_months` (6) × monthly expenses. While it is
+  short, trade checks fail and the app's buys are blocked.
+- SIP: due from your SIP day until you record it that month ("I invested it",
+  with the amount you actually put in). A month with no record breaks the
+  streak. The app never chooses the amount.
+- What to look for in a fund: it tracks the Nifty 50, it is a direct plan, and
+  it has a low expense ratio and low tracking error. No fund is named.
+- Everything invested = your index fund's value + your trading money. Money in
+  trades, at buy prices, may be at most `trading_cap_pct` (10%) of it.
+
+**Check a trade (`/check`)**, for an idea that is not on the Today screen.
+Every check is shown with its reason:
+
+| Check | Fails when |
+| --- | --- |
+| Emergency fund | No plan yet, or the fund is short |
+| Source | A tip, F&O or intraday |
+| Tested rule | Never fails: a warning for your own idea, passed for a buy the Today screen shows |
+| Large share | Not in `config/nifty50.csv` |
+| Stop-loss | Missing, or not below the buy price |
+| Loss at the stop | Over `risk.risk_per_trade` (₹500) |
+| Daily and total limits | The existing ₹1,000 a day and ₹2,000 total, as for the app's buys |
+| Losing streak | `loss_streak_pause` (2) losing trades in a row, after charges, since your last review |
+| Charges | Round-trip charges, bought at your price and sold at the stop, above `max_charges_to_risk_pct` (10%) of the loss at the stop (the same estimate as revision A) |
+| Trading money cap | No plan yet, or money in trades including this one above the cap |
+
+- Verdict: any failure → "Don't trade". Otherwise "Within your limits, but no
+  tested rule supports it" for your own idea, or "Matches a buy on the Today
+  screen" for an app signal. It never says "buy".
+- Every check is logged in the journal, for the monthly review (phase 2).
+- "I placed this trade" records it in the journal with its stop and a target of
+  2× the risk, so Today tracks its exit and the limits count it. It can be used
+  after any verdict: recording keeps the journal honest; it does not approve
+  the trade. (Reading made while planning: without it the limits could never
+  see trades that are not the app's.)
+
+**Today**
+
+- A due SIP is an instruction, after sells and before buys. A SIP does not
+  depend on share prices, so when prices are stale or holdings differ, the SIP
+  comes first and that warning next. (Reading: otherwise, with no live feed
+  until stage 4, the SIP could never show in market hours.)
+- The app's buys are also blocked, with the reason, when there is no plan, the
+  emergency fund is short, the losing-streak pause is on, or the trading money
+  cap would be exceeded. These checks come after the existing loss limits.
+- "I've reviewed my losses" lifts the losing-streak pause and the ₹2,000 total
+  stop. It needs a note of at least `min_review_note_chars` (20) characters and
+  works from `review_wait_days` (1) trading day after your last sale. Notes are
+  kept in the journal.
+- A "Before you trade" card shows the limits in use, any pause, and a link to
+  Check a trade. Each holding gets "I sold it", for a sale before its stop,
+  target or time limit.
+
+**Sample session:** a made-up plan with a full emergency fund and this month's
+SIP already recorded, and practice controls to make the SIP due, make the
+emergency fund short or full, and add two losing trades.
+
 ## 2026-12-26 · Machine learning: failed its development test, dropped (your instruction)
 
 **Correction.** The first version of this entry (commit 7b8deca) said no model
