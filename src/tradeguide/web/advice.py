@@ -82,19 +82,18 @@ class App:
         seconds = stale_seconds(list(quotes.values()), now)
         stale = open_now and (seconds is None or seconds > 60)
 
+        # Each note has a tone for the screens: "sample" (the banner), "info" or "warn".
         notes = []
         if self.sample:
-            notes.append(text.SAMPLE_NOTICE)
+            notes.append({"tone": "sample", "text": text.SAMPLE_NOTICE})
         elif not self.passed_rules:
-            notes.append(text.NOT_PASSED)
+            notes.append({"tone": "info", "text": text.NOT_PASSED})
         if not self.sample and self.settings.risk.money_per_trade_is_placeholder:
-            notes.append(text.PLACEHOLDER)
-        if not open_now:
-            notes.append("The market is closed.")
+            notes.append({"tone": "info", "text": text.PLACEHOLDER})
 
         mismatch = self._mismatch(holdings)
         if self.broker.holdings() is None:
-            notes.append("Holdings are not read from Angel One yet (stage 4). Check them yourself before acting.")
+            notes.append({"tone": "warn", "text": text.HOLDINGS_NOT_READ})
 
         sells = [] if stale else self._sells(holdings, quotes, now)
         buys, upcoming, blocked = ([], [], []) if stale else self._buys(holdings, quotes, now)
@@ -111,6 +110,7 @@ class App:
             "mode": "SAMPLE DATA" if self.sample else "LIVE",
             "data_time": self.data_time,
             "now": now.isoformat(timespec="seconds"),
+            "market_open": open_now,
             "notes": notes,
             "instruction": instruction,
             "waiting": max(0, len(queue) - 1),
@@ -191,7 +191,8 @@ class App:
             buys.append(dict(
                 kind="buy", id=setup.id, **text.buy(sig, sig.quantity, target), why=text.buy_why(sig),
                 button={"label": "I bought it", "action": "bought"}, skip={"label": "Skip", "action": "skip"},
-                confirm={"symbol": sig.symbol, "price": sig.max_buy, "quantity": sig.quantity, "stop": sig.stop,
+                confirm={"symbol": sig.symbol, "price": sig.max_buy, "trigger": sig.trigger, "quantity": sig.quantity,
+                         "stop": sig.stop,
                          "planned_loss": sig.planned_loss, "limit": limit.reason},
             ))
         return buys, upcoming, blocked

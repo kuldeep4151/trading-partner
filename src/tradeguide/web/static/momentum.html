@@ -4,37 +4,108 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trading guide: momentum</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/app.css">
 </head>
-<body class="detailed">
-<header>
-  <span id="mode" class="badge">…</span>
-  <span class="muted">Monthly momentum, separate from the daily swing feed</span>
-  <a href="/">Simple view</a>
-  <a href="/detail">Detailed screen</a>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/"><img src="/static/icon.svg" alt="">Trading guide</a>
+    <nav class="nav" aria-label="Screens">
+      <a href="/">Today</a>
+      <a href="/detail">Charts and journal</a>
+      <a href="/momentum" aria-current="page">Momentum</a>
+    </nav>
+    <div class="status-pills">
+      <span id="mode" class="pill"><span class="dot"></span><span>…</span></span>
+    </div>
+  </div>
 </header>
-<main>
-  <h1>Momentum (monthly)</h1>
-  <section id="status" class="card">
-    <h2 id="headline"></h2>
-    <p id="status-detail"></p>
-    <p class="muted">Next monthly rebalance: <b id="next"></b></p>
-  </section>
 
-  <h2>Rules</h2>
-  <ol id="rules"></ol>
+<main class="page">
+  <div class="page-head">
+    <h1>Momentum (monthly)</h1>
+    <p class="muted">Separate from the daily swing feed</p>
+  </div>
+  <div class="stack">
+    <section id="status" class="card status-card">
+      <div class="instruction-top">
+        <div id="status-icon" class="kind-icon"></div>
+        <span id="status-label" class="kind-label"></span>
+      </div>
+      <h2 id="headline" class="title">Loading…</h2>
+      <p id="status-detail"></p>
+    </section>
 
-  <h2>Paper test (no real money)</h2>
-  <p id="paper-note" class="muted"></p>
-  <p id="paper-status"></p>
-  <table><thead><tr><th>Strategy</th><th>Paper value</th><th>Worst fall</th><th>Monthly returns</th><th>Completed trades</th></tr></thead>
-    <tbody id="paper"></tbody></table>
+    <div class="facts">
+      <div class="fact">
+        <div class="label"><span data-icon="calendar"></span>Next monthly rebalance</div>
+        <div id="next" class="value"></div>
+        <div id="next-sub" class="sub"></div>
+      </div>
+      <div class="fact">
+        <div class="label"><span data-icon="flask"></span>Final test</div>
+        <div id="final-value" class="value"></div>
+        <div id="final-sub" class="sub"></div>
+      </div>
+      <div class="fact">
+        <div class="label"><span data-icon="chart"></span>Paper test</div>
+        <div id="paper-value" class="value"></div>
+        <div id="paper-sub" class="sub"></div>
+      </div>
+    </div>
 
-  <h2>Record</h2>
-  <p id="record-note" class="muted"></p>
-  <table><thead><tr><th></th><th>Momentum D</th><th>Nifty 50 index fund</th></tr></thead>
-    <tbody id="record"></tbody></table>
+    <div class="columns">
+      <div class="stack">
+        <section id="final-card" class="card" hidden>
+          <div class="card-head"><h2>The one final test, after tax</h2><span id="final-through" class="muted"></span></div>
+          <div class="compare">
+            <div class="tile"><div class="label">Momentum D</div><div id="final-d" class="value"></div></div>
+            <div class="tile"><div class="label">Nifty 50 index fund</div><div id="final-index" class="value"></div></div>
+          </div>
+          <p id="final-note" class="muted"></p>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h2>Paper test (no real money)</h2></div>
+          <p id="paper-note" class="muted section-note"></p>
+          <p id="paper-status"></p>
+          <div id="paper-progress" hidden>
+            <div class="meter" role="progressbar" aria-label="Monthly returns so far" id="paper-meter"><div id="paper-fill"></div></div>
+            <p id="paper-count" class="muted"></p>
+          </div>
+          <div id="paper-table" class="table-wrap" hidden>
+            <table>
+              <thead><tr><th>Strategy</th><th class="r">Paper value</th><th class="r">Worst fall</th><th class="r">Monthly returns</th><th class="r">Completed trades</th></tr></thead>
+              <tbody id="paper"></tbody>
+            </table>
+          </div>
+          <ol id="timeline" class="timeline"></ol>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h2>Record</h2></div>
+          <p id="record-note" class="muted section-note"></p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th></th><th class="r">Momentum D</th><th class="r">Nifty 50 index fund</th></tr></thead>
+              <tbody id="record"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <aside class="stack">
+        <section class="card">
+          <div class="card-head"><h2>Rules</h2></div>
+          <ol id="rules" class="rules"></ol>
+        </section>
+      </aside>
+    </div>
+  </div>
 </main>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="/static/common.js"></script>
 <script src="/static/momentum.js"></script>
 </body>
 </html>

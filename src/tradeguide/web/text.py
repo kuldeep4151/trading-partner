@@ -80,5 +80,6 @@ NOT_PASSED = (
     "In every test so far, holding a Nifty 50 index fund did better after costs and tax (docs/decisions.md)."
 )
 PLACEHOLDER = "Money per trade is still a placeholder. Set the real amount before any real trade."
+HOLDINGS_NOT_READ = "Holdings are not read from Angel One yet (stage 4). Check them yourself before acting."
 SAMPLE_NOTICE = "SAMPLE DATA. The rules have not passed their tests: these signals are for trying the screens only."
 UPCOMING_NOTE = "Trigger prices of setups being watched. These are not predictions."

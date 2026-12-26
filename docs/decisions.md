@@ -14,6 +14,16 @@ Reason: every rule tested so far did worse than a Nifty 50 index fund, and
 each further version tested makes a lucky pass more likely. The forward paper
 test of momentum D is unchanged.
 
+## 2026-12-25 · Intraday trading considered and dropped (your instruction)
+
+A plan for intraday trading of large NSE shares (three exact rules, a
+walk-forward backtest, an ML filter, then practice signals and 1-share trades)
+was drafted and not approved: "drop intraday trading". No code, settings or
+data were added. The draft itself advised against it: SEBI's study of FY2022-23
+found 71% of individual intraday traders in the equity cash segment lost money,
+and Angel One's intraday charges plus 0.1% slippage each side would take about
+half of a ₹250 risk on each trade. Intraday stays out of scope, as in the spec.
+
 ## 2026-12-25 · Machine learning: pre-registered before any code
 
 Your approved plan: an ML model that may only skip momentum D's buys (main:
@@ -25,6 +35,35 @@ from 2027-01-29. Every feature, setting and pass mark is fixed in
 [ml-plan.md](ml-plan.md); every version ever tested is counted in
 [research-log.md](research-log.md) (30). No language model; nothing leaves this
 computer.
+
+## 2026-12-24 · Screens redesign (readings made while building, to review)
+
+Your instruction: "make a proper UI/UX for the application". No rule, number or
+gate changed; the screens show the same advice, in the same order.
+
+- **One top bar on every screen:** Today, Charts and journal, Momentum; LIVE or
+  SAMPLE DATA; and the market's state (open, closed, or "Disconnected" when the
+  screens lose the app). The sample notice is a striped banner under it.
+- **Notes carry a tone** ("sample", "info", "warn") in `/api/state`, so the
+  screens can show them as a banner or callouts. "The market is closed" moved
+  from the notes to the top bar (`market_open`).
+- **Confirmation forms** are dialogs. They say the app cannot place orders,
+  check the price (above the trigger, up to the highest buy) and quantity as
+  you type, show the cost and the loss at the stop, and keep the confirm button
+  off until the entry is allowed. The server still checks everything; its
+  refusal shows inside the form. The buy confirmation now carries the trigger.
+- **Holdings** show where the price sits between stop and target, with your buy
+  price marked, and the gain or loss before charges.
+- **Chart** is drawn at its width on screen (text stays readable on a phone),
+  with price gridlines, month labels, labels for each level joined to their
+  line, a readout of each day's prices on pointing or with the arrow keys, and
+  the same prices as a table.
+- **Momentum page** adds the final test's after-tax values beside the index
+  fund's (from `reports/momentum-final-test.json`) and the paper test's
+  milestones; once it runs, a bar of monthly returns out of 36.
+- **Still true:** standard library only, no outside scripts, styles or fonts,
+  no inline scripts or styles (a test checks), text inserted as text only,
+  light and dark follow the computer's setting.
 
 ## 2026-12-24 · Next step after the final test (your instruction: "implement best of it")
 

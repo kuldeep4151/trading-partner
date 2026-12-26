@@ -4,55 +4,108 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trading guide: detail</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/app.css">
 </head>
-<body class="detailed">
-<header>
-  <span id="mode" class="badge">…</span>
-  <span id="data-time" class="muted"></span>
-  <a href="/">Simple view</a>
-  <a href="/momentum">Momentum (monthly)</a>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/"><img src="/static/icon.svg" alt="">Trading guide</a>
+    <nav class="nav" aria-label="Screens">
+      <a href="/">Today</a>
+      <a href="/detail" aria-current="page">Charts and journal</a>
+      <a href="/momentum">Momentum</a>
+    </nav>
+    <div class="status-pills">
+      <span id="market" class="pill" hidden><span class="dot"></span><span></span></span>
+      <span id="mode" class="pill"><span class="dot"></span><span>…</span></span>
+    </div>
+  </div>
 </header>
-<div class="layout">
-  <nav>
-    <h2>Watchlist</h2>
-    <div id="watch" class="watch"></div>
-  </nav>
-  <main>
-    <h1 id="symbol"></h1>
-    <p class="legend">
-      <span><i class="swatch s-support"></i>Support</span>
-      <span><i class="swatch s-resistance"></i>Resistance</span>
-      <span><i class="swatch s-trigger"></i>Trigger (entry)</span>
-      <span><i class="swatch s-stop"></i>Stop</span>
-      <span><i class="swatch s-target"></i>Target</span>
-    </p>
-    <svg id="chart" class="chart" viewBox="0 0 900 360" role="img" aria-label="Daily candles"></svg>
+<div id="sample-banner" class="sample-banner" hidden><div></div></div>
 
-    <section id="signal-box">
-      <h2 id="pattern"></h2>
-      <p id="signal-line"></p>
-      <table><thead><tr><th>Rule</th><th>Result</th><th>Detail</th></tr></thead><tbody id="checks"></tbody></table>
-      <p><b>What would prove it wrong:</b> <span id="wrong"></span></p>
-    </section>
+<main class="page">
+  <div class="detail-layout">
+    <nav class="card watch-panel" aria-label="Watchlist">
+      <h2>Watchlist</h2>
+      <input id="filter" type="search" placeholder="Find a share" aria-label="Find a share" autocomplete="off">
+      <div id="watch" class="watch-list"></div>
+    </nav>
 
-    <h2>Past record</h2>
-    <p id="record-source" class="muted"></p>
-    <table><thead><tr><th>Rule</th><th>Trades</th><th>Win rate</th><th>Net after costs</th><th>Worst fall</th></tr></thead>
-      <tbody id="record"></tbody></table>
+    <div class="stack">
+      <section class="card">
+        <div class="symbol-head">
+          <h1 id="symbol">Loading…</h1>
+          <span id="setup-chip" class="chip info" hidden></span>
+        </div>
+        <p id="data-time" class="muted"></p>
+        <div id="legend" class="legend"></div>
+        <div id="chart-box" class="chart-box">
+          <svg id="chart" class="chart" viewBox="0 0 900 380" role="img" aria-label="Daily candles" tabindex="0"></svg>
+          <div id="chart-tip" class="chart-tip" hidden></div>
+        </div>
+        <p class="muted">Each candle is one day. Hollow: it closed higher than it opened. Filled: it closed lower.
+          Point at a day, or focus the chart and use the arrow keys, to read its prices.</p>
+        <details class="table-view">
+          <summary>Show these prices as a table</summary>
+          <div class="table-wrap scroll">
+            <table>
+              <thead><tr><th>Date</th><th class="r">Open</th><th class="r">High</th><th class="r">Low</th><th class="r">Close</th></tr></thead>
+              <tbody id="candles"></tbody>
+            </table>
+          </div>
+        </details>
+      </section>
 
-    <h2>Upcoming setups</h2>
-    <p id="upcoming-note" class="muted"></p>
-    <ul id="upcoming" class="rows"></ul>
+      <section id="signal-box" class="card" hidden>
+        <div class="card-head"><h2 id="pattern"></h2><span id="allowed" class="chip"></span></div>
+        <div id="tiles" class="tiles"></div>
+        <h3 class="muted">Rules checked</h3>
+        <ul id="checks" class="checks"></ul>
+        <div class="callout"><span data-icon="alert"></span><p><b>What would prove it wrong:</b> <span id="wrong"></span></p></div>
+      </section>
 
-    <h2>Journal: every signal, including skipped ones</h2>
-    <table><thead><tr><th>Date</th><th>Share</th><th>Rule</th><th>Trigger</th><th>Stop</th><th>Status</th><th>Note</th></tr></thead>
-      <tbody id="journal"></tbody></table>
-    <h2>Closed trades</h2>
-    <table><thead><tr><th>Sold</th><th>Share</th><th>Qty</th><th>Bought</th><th>Sold at</th><th>Result after charges</th></tr></thead>
-      <tbody id="trades"></tbody></table>
-  </main>
-</div>
+      <section class="card">
+        <div class="card-head"><h2>Past record</h2></div>
+        <p id="record-source" class="muted section-note"></p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Rule</th><th class="r">Trades</th><th class="r">Win rate</th><th class="r">Net after costs</th><th class="r">Worst fall</th></tr></thead>
+            <tbody id="record"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Upcoming setups</h2></div>
+        <p id="upcoming-note" class="muted section-note"></p>
+        <ul id="upcoming" class="rows"></ul>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Journal: every signal, including skipped ones</h2></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Date</th><th>Share</th><th>Rule</th><th class="r">Trigger</th><th class="r">Stop</th><th>Status</th><th>Note</th></tr></thead>
+            <tbody id="journal"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Closed trades</h2></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Sold</th><th>Share</th><th class="r">Qty</th><th class="r">Bought</th><th class="r">Sold at</th><th class="r">Result after charges</th></tr></thead>
+            <tbody id="trades"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="/static/common.js"></script>
 <script src="/static/detail.js"></script>
 </body>
 </html>

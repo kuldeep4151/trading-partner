@@ -4,75 +4,166 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trading guide</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/app.css">
 </head>
-<body class="simple">
-<header>
-  <span id="mode" class="badge">…</span>
-  <span id="data-time" class="muted"></span>
-  <a href="/momentum">Momentum (monthly)</a>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/"><img src="/static/icon.svg" alt="">Trading guide</a>
+    <nav class="nav" aria-label="Screens">
+      <a href="/" aria-current="page">Today</a>
+      <a href="/detail">Charts and journal</a>
+      <a href="/momentum">Momentum</a>
+    </nav>
+    <div class="status-pills">
+      <span id="market" class="pill" hidden><span class="dot"></span><span></span></span>
+      <span id="mode" class="pill"><span class="dot"></span><span>…</span></span>
+    </div>
+  </div>
 </header>
-<ul id="notes" class="notes"></ul>
+<div id="sample-banner" class="sample-banner" hidden><div></div></div>
 
-<section id="card" class="card">
-  <p id="queue" class="muted"></p>
-  <h1 id="title">Loading…</h1>
-  <ol id="steps"></ol>
-  <div class="actions">
-    <button id="main" class="primary" hidden></button>
-    <button id="skip" class="link" hidden>Skip</button>
+<main class="page">
+  <div class="page-head">
+    <h1 class="visually-hidden">Today</h1>
+    <p id="data-time" class="muted"></p>
   </div>
-  <form id="confirm-buy" class="confirm" hidden>
-    <h2>Confirm before recording</h2>
-    <label>Price you paid <input id="buy-price" type="number" step="0.05" min="0" required></label>
-    <label>Quantity <input id="buy-qty" type="number" step="1" min="1" required></label>
-    <p>Stop-loss: <b id="buy-stop"></b></p>
-    <p>Loss if the stop is hit: <b id="buy-loss"></b> before charges</p>
+  <div class="columns">
+    <div class="stack">
+      <section id="card" class="card instruction" aria-live="polite">
+        <div class="instruction-top">
+          <div id="kind-icon" class="kind-icon"></div>
+          <span id="kind-label" class="kind-label"></span>
+          <span id="queue" class="queue" hidden></span>
+        </div>
+        <h2 id="title" class="title">Loading…</h2>
+        <ol id="steps" class="steps"></ol>
+        <div class="actions">
+          <button id="main" class="primary" type="button" hidden></button>
+          <button id="skip" class="quiet" type="button" hidden>Skip</button>
+        </div>
+        <details id="why-box" class="why" hidden>
+          <summary><span data-icon="chevron"></span>Why?</summary>
+          <ul id="why"></ul>
+        </details>
+      </section>
+
+      <section aria-label="Good to know">
+        <div id="notes" class="notices"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Your holdings</h2><span class="muted">As recorded in this app</span></div>
+        <div id="holdings"></div>
+      </section>
+    </div>
+
+    <aside class="stack">
+      <section id="sample-controls" class="card controls" hidden>
+        <div class="card-head"><h2>Practice controls</h2></div>
+        <p class="muted section-note">Made-up prices, for trying every path of the screens.</p>
+        <div class="control-group">
+          <h3>Move the price</h3>
+          <div class="control-grid">
+            <button type="button" data-action="wait">Below the trigger</button>
+            <button type="button" data-action="buy">Above the trigger</button>
+            <button type="button" data-action="too_high">Too high to buy</button>
+            <button type="button" data-action="stop">To the stop</button>
+            <button type="button" data-action="target">To the target</button>
+          </div>
+        </div>
+        <div class="control-group">
+          <h3>Price feed</h3>
+          <div class="control-grid">
+            <button type="button" data-action="stale">Stop the feed</button>
+            <button type="button" data-action="resume">Resume the feed</button>
+          </div>
+        </div>
+        <div class="control-group">
+          <h3>Holdings in Angel One</h3>
+          <div class="control-grid">
+            <button type="button" data-action="mismatch">Make them differ</button>
+            <button type="button" data-action="match">Make them match</button>
+          </div>
+        </div>
+        <div class="control-group">
+          <button type="button" class="quiet" data-action="reset">Start again</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Upcoming setups</h2></div>
+        <p id="upcoming-note" class="muted section-note"></p>
+        <ul id="upcoming" class="rows"></ul>
+        <ul id="blocked" class="rows blocked"></ul>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Watching</h2><span id="watch-note" class="muted"></span></div>
+        <div class="table-wrap scroll">
+          <table>
+            <thead><tr><th>Share</th><th class="r">Last close</th><th class="r">Now</th></tr></thead>
+            <tbody id="watching"></tbody>
+          </table>
+        </div>
+      </section>
+    </aside>
+  </div>
+</main>
+
+<dialog id="buy-dialog" aria-labelledby="buy-title">
+  <form id="confirm-buy" novalidate>
+    <div class="dialog-head">
+      <h2 id="buy-title">Confirm before recording</h2>
+      <button type="button" class="close" aria-label="Close"><span data-icon="close"></span></button>
+    </div>
+    <p class="reassure">This records a buy you have already placed yourself in Angel One. The app cannot place orders.</p>
+    <label class="field"><span>Price you paid</span>
+      <input id="buy-price" type="number" step="0.05" min="0" inputmode="decimal" required>
+      <small id="buy-price-hint"></small></label>
+    <label class="field"><span>Quantity</span>
+      <input id="buy-qty" type="number" step="1" min="1" inputmode="numeric" required>
+      <small id="buy-qty-hint"></small></label>
+    <dl class="sums">
+      <dt>Cost, before charges</dt><dd id="buy-cost"></dd>
+      <dt>Stop-loss</dt><dd id="buy-stop"></dd>
+      <dt>Loss if the stop is hit, before charges</dt><dd id="buy-loss"></dd>
+    </dl>
     <p id="buy-limit" class="muted"></p>
-    <button class="primary" type="submit">Yes, I bought it</button>
-    <button class="link" type="button" id="buy-cancel">Back</button>
+    <p id="buy-error" class="form-error" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" class="quiet" id="buy-cancel">Back</button>
+      <button type="submit" class="primary">Yes, I bought it</button>
+    </div>
   </form>
-  <form id="confirm-sell" class="confirm" hidden>
-    <h2>Confirm the sale</h2>
-    <label>Price you sold at <input id="sell-price" type="number" step="0.05" min="0" required></label>
-    <button class="primary" type="submit">Yes, I sold it</button>
-    <button class="link" type="button" id="sell-cancel">Back</button>
+</dialog>
+
+<dialog id="sell-dialog" aria-labelledby="sell-title">
+  <form id="confirm-sell" novalidate>
+    <div class="dialog-head">
+      <h2 id="sell-title">Confirm the sale</h2>
+      <button type="button" class="close" aria-label="Close"><span data-icon="close"></span></button>
+    </div>
+    <p class="reassure">This records a sale you have already made yourself in Angel One. The app cannot place orders.</p>
+    <label class="field"><span>Price you sold at</span>
+      <input id="sell-price" type="number" step="0.05" min="0" inputmode="decimal" required>
+      <small id="sell-price-hint"></small></label>
+    <dl class="sums">
+      <dt>Bought at</dt><dd id="sell-bought"></dd>
+      <dt>Result, before charges</dt><dd id="sell-result"></dd>
+    </dl>
+    <p class="muted">The app takes off estimated Angel One charges when it records the sale.</p>
+    <p id="sell-error" class="form-error" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" class="quiet" id="sell-cancel">Back</button>
+      <button type="submit" class="primary">Yes, I sold it</button>
+    </div>
   </form>
-  <p id="message" class="message" hidden></p>
-  <details id="why-box">
-    <summary>Why?</summary>
-    <ul id="why"></ul>
-  </details>
-</section>
+</dialog>
 
-<section>
-  <h2>Holdings</h2>
-  <ul id="holdings" class="rows"></ul>
-  <h2>Upcoming setups</h2>
-  <p id="upcoming-note" class="muted"></p>
-  <ul id="upcoming" class="rows"></ul>
-  <ul id="blocked" class="rows warn"></ul>
-  <h2>Watching</h2>
-  <ul id="watching" class="rows"></ul>
-  <p><a href="/detail">Detailed screen</a></p>
-</section>
-
-<section id="sample-controls" class="controls" hidden>
-  <h2>Sample controls</h2>
-  <p class="muted">For trying the screens with made-up prices.</p>
-  <div class="grid">
-    <button data-action="wait">Price below trigger</button>
-    <button data-action="buy">Price above trigger</button>
-    <button data-action="too_high">Price too high</button>
-    <button data-action="stop">Price to the stop</button>
-    <button data-action="target">Price to the target</button>
-    <button data-action="stale">Stop price feed</button>
-    <button data-action="resume">Resume price feed</button>
-    <button data-action="mismatch">Holdings differ</button>
-    <button data-action="match">Holdings match</button>
-    <button data-action="reset">Start again</button>
-  </div>
-</section>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="/static/common.js"></script>
 <script src="/static/simple.js"></script>
 </body>
 </html>

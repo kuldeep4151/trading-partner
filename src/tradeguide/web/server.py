@@ -25,6 +25,8 @@ STATIC = {
     "/momentum": ("momentum.html", "text/html; charset=utf-8"),
     "/static/momentum.js": ("momentum.js", "text/javascript; charset=utf-8"),
     "/static/app.css": ("app.css", "text/css; charset=utf-8"),
+    "/static/common.js": ("common.js", "text/javascript; charset=utf-8"),
+    "/static/icon.svg": ("icon.svg", "image/svg+xml"),
     "/static/simple.js": ("simple.js", "text/javascript; charset=utf-8"),
     "/static/detail.js": ("detail.js", "text/javascript; charset=utf-8"),
 }

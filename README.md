@@ -48,9 +48,23 @@ python3 -m venv .venv
 .venv/bin/python -m tradeguide.web            # your data
 ```
 
-Open http://127.0.0.1:8420 (simple view, about 420 px wide, to sit beside
-Angel One) and http://127.0.0.1:8420/detail (detailed screen). The server
-listens on this computer only. Press Ctrl+C to stop it. Your journal is kept in
+Open http://127.0.0.1:8420. The top bar switches between three screens:
+
+- **Today** (`/`): the one instruction to act on now, your holdings with where
+  the price sits between stop and target, upcoming setups and the watchlist. In
+  a narrow window (about 420 px, beside Angel One) it becomes a single column
+  with the instruction first. "I bought it" and "I sold it" open a form that
+  checks the price and quantity against the rules before recording.
+- **Charts and journal** (`/detail`): a searchable watchlist, the candle chart
+  with support, resistance, trigger, stop and target (point at a day, or focus
+  the chart and use the arrow keys, to read its prices; the same prices are in
+  a table below it), the rules checked, the past record and the journal.
+- **Momentum** (`/momentum`): its status, the final test, the paper test's
+  progress, the development record and the rules.
+
+The top bar always shows LIVE or SAMPLE DATA and whether the market is open.
+The screens follow your computer's light or dark setting. The server listens on
+this computer only. Press Ctrl+C to stop it. Your journal is kept in
 `data/journal.sqlite`; the sample session uses `data/journal-sample.sqlite`.
 
 ## Real Angel One history (stage 2)

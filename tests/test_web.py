@@ -171,13 +171,13 @@ def live(settings, tmp_path, clock, prices=None, passed=(), placeholder=False):
 def test_live_shows_no_buy_until_a_rule_passes_its_final_test(settings, tmp_path, clock):
     state = live(settings, tmp_path, clock).state()
     assert state["instruction"]["kind"] == "nothing"
-    assert any("No rule has passed" in n for n in state["notes"])
+    assert any("No rule has passed" in n["text"] for n in state["notes"])
 
 
 def test_live_shows_no_buy_while_money_per_trade_is_a_placeholder(settings, tmp_path, clock):
     state = live(settings, tmp_path, clock, passed={"breakout"}, placeholder=True).state()
     assert state["instruction"]["kind"] == "nothing"
-    assert any("placeholder" in n for n in state["notes"])
+    assert any("placeholder" in n["text"] for n in state["notes"])
 
 
 def test_live_buy_appears_once_the_rule_passed_and_money_is_set(settings, tmp_path, clock):
@@ -213,7 +213,7 @@ def test_holdings_mismatch_asks_before_advice(sample):
 def test_every_screen_says_sample_data_and_the_data_time(sample):
     state = sample.app.state()
     assert state["mode"] == "SAMPLE DATA" and state["data_time"]
-    assert any("for trying the screens only" in n for n in state["notes"])
+    assert any("for trying the screens only" in n["text"] for n in state["notes"] if n["tone"] == "sample")
     detail = sample.app.detail(state["watching"][0]["symbol"])
     assert detail["mode"] == "SAMPLE DATA" and detail["data_time"]
     assert "not predictions" in state["upcoming_note"]
@@ -296,6 +296,32 @@ def test_sample_controls_do_not_exist_outside_the_sample_session(settings, tmp_p
         srv.server_close()
 
 
+def test_every_page_loads_only_its_own_files_and_nothing_inline(server):
+    import re
+
+    for page in ("/", "/detail", "/momentum"):
+        status, _, body = call(server, page)
+        html = body.decode()
+        assert status == 200
+        assert "<style" not in html and " style=" not in html  # the security policy blocks inline styles
+        assert not re.search(r"<script(?![^>]*\bsrc=)", html)  # and inline scripts
+        for path in re.findall(r'(?:src|href)="(/static/[^"]+)"', html):
+            assert call(server, path)[0] == 200, path
+
+
+def test_state_says_whether_the_market_is_open(settings, tmp_path, clock):
+    app = live(settings, tmp_path, clock)
+    assert app.state()["market_open"] is True
+    clock.now = clock.now.replace(hour=18)
+    assert app.state()["market_open"] is False
+
+
+def test_buy_confirmation_carries_the_trigger_for_checking_the_price(sample):
+    sample.control("buy")
+    c = instruction(sample)["confirm"]
+    assert c["trigger"] < c["price"]  # the form accepts a price above the trigger and up to the highest buy
+
+
 def test_bad_requests_get_a_plain_error(server):
     status, _, body = call(server, "/api/bought", {"id": "nope", "price": 1, "quantity": 1})
     assert status == 400 and "not on the screen" in json.loads(body)["error"]
@@ -332,6 +358,17 @@ def test_momentum_gives_no_instructions_until_it_passes_and_its_capital_is_set(s
     real = replace(settings, momentum=replace(settings.momentum, capital_is_placeholder=False))
     ready = view(real)
     assert ready["status"]["kind"] == "ready" and ready["instructions"] == []  # live prices come in stage 4
+    assert ready["final"]["passed"] is True and ready["final"]["data_through"] == "2026-12-23"
+
+
+def test_paper_timeline_moves_on_as_the_test_runs():
+    from tradeguide.web.momentum import paper_timeline
+
+    states = lambda paper: [step["state"] for step in paper_timeline(paper, 36)]
+    assert states(None) == ["next", "later", "later", "later"]
+    assert states({"status": "waiting"}) == ["done", "next", "later", "later"]
+    assert states({"status": "running"}) == ["done", "done", "next", "later"]
+    assert "36 monthly returns" in paper_timeline(None, 36)[-1]["detail"]
 
 
 def test_next_rebalance_is_the_last_weekday_of_the_month():

@@ -39,6 +39,24 @@ def last_weekday_of_month(day: date) -> date:
     return last
 
 
+def paper_timeline(paper: dict | None, months_needed: int) -> list[dict]:
+    """The paper test's milestones, each "done", "next" or "later". Fixed text from docs/paper-test.md."""
+    running = bool(paper and paper.get("status") == "running")
+    return [
+        {"title": "Plan registered", "detail": "Fixed before any paper-trading code was written (docs/paper-test.md).",
+         "state": "done" if paper else "next"},
+        {"title": "First monthly decision", "detail": "The last trading day of December 2026. Paper trades follow at "
+                                                      "the next day's open.",
+         "state": "done" if running else "next" if paper else "later"},
+        {"title": "Monthly returns build up", "detail": "The update runs every weekday at 17:00 once it is scheduled "
+                                                        "(scripts/schedule_paper.py).",
+         "state": "next" if running else "later"},
+        {"title": "Judged against the index fund", "detail": f"After {months_needed} monthly returns (early 2030), "
+                                                             "with the same pass rule as the final test.",
+         "state": "later"},
+    ]
+
+
 def _read(path: Path) -> dict | None:
     try:
         return json.loads(path.read_text())
@@ -72,16 +90,25 @@ def momentum_view(settings: Settings, now: datetime, sample: bool, final_record:
                   "Instructions appear here on the last trading day of each month, once live prices are connected "
                   "(stage 4).")
     kind, headline, detail = status
+    paper_summary = None if sample else _read(paper)
+    months_needed = settings.momentum.min_monthly_returns
     return {
         "mode": "SAMPLE DATA" if sample else "LIVE",
         "status": {"kind": kind, "headline": headline, "detail": detail},
         "instructions": [],  # none until stage 4 connects live prices, and only for kind "ready"
+        "today": now.date().isoformat(),
         "next_rebalance": last_weekday_of_month(now.date()).isoformat(),
+        "next_rebalance_note": "The last weekday of the month. Exchange holidays are not counted yet.",
         "rules": list(RULES),
+        "final": None if record is None or sample else {
+            "passed": passed, "data_through": record.get("data_through"),
+            "after_tax": record.get("after_tax"), "index_after_tax": record.get("index_after_tax"),
+        },
         "record": _read(summary),
         "record_note": "Development period only, not the final test. Past results do not promise future ones.",
-        "paper": None if sample else _read(paper),
-        "paper_note": "Paper test from 2026-12-31 (docs/paper-test.md): no real money, no instructions. "
-                      "Judged after 36 monthly returns. Update it after each month-end with "
-                      "python -m tradeguide.paper update.",
+        "paper": paper_summary,
+        "paper_months_needed": months_needed,
+        "paper_timeline": paper_timeline(paper_summary, months_needed),
+        "paper_note": f"Paper test from 2026-12-31 (docs/paper-test.md): no real money, no instructions. "
+                      f"Judged after {months_needed} monthly returns.",
     }
