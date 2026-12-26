@@ -99,3 +99,19 @@ function toast(text, bad = false) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => box.classList.remove("show"), 6000);
 }
+
+// Your limits in use, for the "Before you trade" card on Today and the Check a trade screen.
+function limitRows(g) {
+  const row = (ok, label, value) => el("li", { class: ok ? "" : "over" },
+    el("span", { class: ok ? "ok" : "no" }, icon(ok ? "check" : "fail")),
+    el("span", { text: label }), el("span", { class: "num", text: value }));
+  return [
+    row(g.emergency.ok, "Emergency fund", g.emergency.ok ? "Full" : g.plan ? "Short" : "No plan yet"),
+    row(true, "Risk per trade", "Up to " + wholeRupees(g.risk_per_trade) + " at the stop"),
+    row(g.daily.used < g.daily.limit, "In use today", `${wholeRupees(g.daily.used)} of ${wholeRupees(g.daily.limit)}`),
+    row(g.total.used < g.total.limit, "Lost since your last review", `${wholeRupees(g.total.used)} of ${wholeRupees(g.total.limit)}`),
+    row(g.streak.count < g.streak.pause_at, "Losing trades in a row", `${g.streak.count} of ${g.streak.pause_at}`),
+    row(g.cap.cap != null && g.cap.in_trades <= g.cap.cap, "Money in trades",
+      g.cap.cap == null ? "Needs your plan" : `${wholeRupees(g.cap.in_trades)} of ${wholeRupees(g.cap.cap)}`),
+  ];
+}

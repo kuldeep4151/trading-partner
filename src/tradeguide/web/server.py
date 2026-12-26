@@ -23,6 +23,10 @@ STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/detail": ("detail.html", "text/html; charset=utf-8"),
     "/momentum": ("momentum.html", "text/html; charset=utf-8"),
+    "/plan": ("plan.html", "text/html; charset=utf-8"),
+    "/check": ("check.html", "text/html; charset=utf-8"),
+    "/static/plan.js": ("plan.js", "text/javascript; charset=utf-8"),
+    "/static/check.js": ("check.js", "text/javascript; charset=utf-8"),
     "/static/momentum.js": ("momentum.js", "text/javascript; charset=utf-8"),
     "/static/app.css": ("app.css", "text/css; charset=utf-8"),
     "/static/common.js": ("common.js", "text/javascript; charset=utf-8"),
@@ -93,6 +97,10 @@ class _Handler(BaseHTTPRequestHandler):
                 app = self.screens.current()
                 if url.path == "/api/state":
                     return self._send(HTTPStatus.OK, app.state())
+                if url.path == "/api/plan":
+                    return self._send(HTTPStatus.OK, app.plan_view())
+                if url.path == "/api/check":
+                    return self._send(HTTPStatus.OK, app.check_view())
                 if url.path == "/api/momentum":
                     return self._send(HTTPStatus.OK, momentum_view(app.settings, app.clock(), app.sample))
                 if url.path == "/api/detail":
@@ -121,6 +129,16 @@ class _Handler(BaseHTTPRequestHandler):
                     return self._send(HTTPStatus.OK, app.skipped(str(body["id"])))
                 if path == "/api/sold":
                     return self._send(HTTPStatus.OK, app.sold(int(body["id"]), float(body["price"])))
+                if path == "/api/plan":
+                    return self._send(HTTPStatus.OK, app.save_plan(body))
+                if path == "/api/invested":
+                    return self._send(HTTPStatus.OK, app.invested(str(body["month"]), float(body["amount"])))
+                if path == "/api/check":
+                    return self._send(HTTPStatus.OK, app.check_trade(body))
+                if path == "/api/placed":
+                    return self._send(HTTPStatus.OK, app.placed(body))
+                if path == "/api/reviewed":
+                    return self._send(HTTPStatus.OK, app.reviewed(str(body.get("note") or "")))
                 if path == "/api/holdings_ok":
                     return self._send(HTTPStatus.OK, app.holdings_ok())
                 if path == "/api/sample":

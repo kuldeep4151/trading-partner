@@ -193,6 +193,20 @@ class MomentumSettings:
 
 
 @dataclass(frozen=True)
+class InvestSettings:
+    emergency_months: int  # emergency fund target: this many months of expenses
+    trading_cap_pct: float  # money in trades at most this % of everything invested
+
+
+@dataclass(frozen=True)
+class GuardSettings:
+    loss_streak_pause: int  # pause after this many losing trades in a row
+    review_wait_days: int  # a review lifts a pause from this many trading days after the last sale
+    max_charges_to_risk_pct: float  # a trade idea fails when charges exceed this % of its loss at the stop
+    min_review_note_chars: int
+
+
+@dataclass(frozen=True)
 class Settings:
     data: DataSettings
     levels: LevelSettings
@@ -208,6 +222,8 @@ class Settings:
     situation: SituationSettings
     revision: RevisionSettings
     momentum: MomentumSettings
+    invest: InvestSettings
+    guard: GuardSettings
 
 
 _SECTIONS = {f.name: get_type_hints(Settings)[f.name] for f in fields(Settings)}

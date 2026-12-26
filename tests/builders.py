@@ -131,6 +131,8 @@ SPEC_VALUES = {
         "min_monthly_returns": 36,
         "min_completed_trades": 50,
     },
+    "invest": {"emergency_months": 6, "trading_cap_pct": 10.0},
+    "guard": {"loss_streak_pause": 2, "review_wait_days": 1, "max_charges_to_risk_pct": 10.0, "min_review_note_chars": 20},
 }
 
 

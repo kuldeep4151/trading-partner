@@ -1,4 +1,5 @@
-"""The journal: every signal shown, skipped or bought, and every trade you report.
+"""The journal: every signal shown, skipped or bought, every trade you report, every
+trade idea you check and every review of your losses.
 
 Kept in data/ (git-ignored), readable by you alone. Sample sessions use their
 own file so made-up trades never mix with real ones.
@@ -30,6 +31,11 @@ CREATE TABLE IF NOT EXISTS trades (
     bought_at TEXT NOT NULL, sold_price REAL, sold_at TEXT, net REAL, reason TEXT
 );
 CREATE TABLE IF NOT EXISTS acks (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS reviews (at TEXT NOT NULL, note TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS checks (
+    at TEXT NOT NULL, symbol TEXT NOT NULL, source TEXT NOT NULL, buy_price REAL NOT NULL, stop REAL NOT NULL,
+    quantity INTEGER NOT NULL, verdict TEXT NOT NULL, failed TEXT NOT NULL
+);
 """
 
 # Signal statuses
@@ -130,8 +136,51 @@ class Journal:
         return sum(max(0.0, -(t["net"] or 0.0)) for t in self.closed_trades() if t["sold_at"][:10] == day.isoformat())
 
     def net_since_review(self) -> float:
+        return sum(t["net"] or 0.0 for t in self._since_review())
+
+    def loss_streak(self) -> int:
+        """Losing trades in a row, after charges, among those sold since your last review."""
+        streak = 0
+        for trade in self._since_review():  # newest first
+            if (trade["net"] or 0.0) >= 0:
+                break
+            streak += 1
+        return streak
+
+    def last_sale_day(self) -> date | None:
+        trades = self.closed_trades()
+        return datetime.fromisoformat(trades[0]["sold_at"]).date() if trades else None
+
+    def _since_review(self) -> list[dict]:
         reviewed_at = self.ack("reviewed_at") or ""
-        return sum(t["net"] or 0.0 for t in self.closed_trades() if t["sold_at"] > reviewed_at)
+        return [t for t in self.closed_trades() if t["sold_at"] > reviewed_at]
+
+    # --- reviews and checks ----------------------------------------------
+
+    def record_review(self, note: str, now: datetime) -> None:
+        """A review of your losses. Trades sold before it stop counting toward the pauses."""
+        at = now.isoformat(timespec="seconds")
+        with closing(self._db()) as db, db:
+            db.execute("INSERT INTO reviews VALUES (?, ?)", (at, note))
+            db.execute("INSERT OR REPLACE INTO acks VALUES ('reviewed_at', ?)", (at,))
+
+    def reviews(self) -> list[dict]:
+        with closing(self._db()) as db:
+            db.row_factory = sqlite3.Row
+            return [dict(r) for r in db.execute("SELECT * FROM reviews ORDER BY at DESC").fetchall()]
+
+    def record_check(self, symbol: str, source: str, buy_price: float, stop: float, quantity: int, verdict: str,
+                     failed: list[str], now: datetime) -> None:
+        with closing(self._db()) as db, db:
+            db.execute("INSERT INTO checks VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                       (now.isoformat(timespec="seconds"), symbol, source, buy_price, stop, quantity, verdict,
+                        ", ".join(failed)))
+
+    def checks(self, limit: int = 10) -> list[dict]:
+        with closing(self._db()) as db:
+            db.row_factory = sqlite3.Row
+            rows = db.execute("SELECT * FROM checks ORDER BY rowid DESC LIMIT ?", (limit,)).fetchall()
+        return [dict(r) for r in rows]
 
     # --- acknowledgements --------------------------------------------------
 

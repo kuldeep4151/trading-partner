@@ -14,7 +14,9 @@ from builders import breakout_candles
 from tradeguide.data.history import INDIA
 from tradeguide.engine import scan_day
 from tradeguide.web.advice import ActionError, App, Setup
+from tradeguide.invest import plan_from_form
 from tradeguide.web.journal import BOUGHT, SKIPPED, Journal
+from tradeguide.web.plan_store import PlanStore
 from tradeguide.web.prices import ManualPrices, NoBrokerHoldings, NoFeed
 from tradeguide.web.server import Screens, make_server
 from tradeguide.web.session import SampleSession
@@ -152,7 +154,11 @@ def test_no_live_feed_in_market_hours_means_wait(settings, tmp_path, clock):
 # --- gating ----------------------------------------------------------------
 
 
-def live(settings, tmp_path, clock, prices=None, passed=(), placeholder=False):
+FULL_PLAN = {"monthly_expenses": 40000, "emergency_fund": 240000, "sip_amount": 10000, "sip_day": 28,
+             "index_fund_value": 600000, "trading_money": 100000}
+
+
+def live(settings, tmp_path, clock, prices=None, passed=(), placeholder=False, plan=FULL_PLAN):
     candles = breakout_candles()
     [signal] = scan_day(candles, settings, "TEST")
     risk = replace(settings.risk, money_per_trade_is_placeholder=placeholder)
@@ -165,7 +171,15 @@ def live(settings, tmp_path, clock, prices=None, passed=(), placeholder=False):
         watchlist=[{"symbol": "TEST", "last_close": 101.0, "date": "2026-03-04"}],
         data_time="Daily candles up to 2026-03-04", journal=Journal(tmp_path / "journal.sqlite"),
         prices=prices, broker=NoBrokerHoldings(), clock=clock, passed_rules=set(passed),
+        plan_store=plan_store(tmp_path, clock, plan),
     )
+
+
+def plan_store(tmp_path, clock, plan):
+    store = PlanStore(tmp_path / "plan.sqlite")
+    if plan:
+        store.save(plan_from_form(plan), clock())
+    return store
 
 
 def test_live_shows_no_buy_until_a_rule_passes_its_final_test(settings, tmp_path, clock):
@@ -299,7 +313,7 @@ def test_sample_controls_do_not_exist_outside_the_sample_session(settings, tmp_p
 def test_every_page_loads_only_its_own_files_and_nothing_inline(server):
     import re
 
-    for page in ("/", "/detail", "/momentum"):
+    for page in ("/", "/plan", "/check", "/detail", "/momentum"):
         status, _, body = call(server, page)
         html = body.decode()
         assert status == 200
@@ -378,3 +392,152 @@ def test_next_rebalance_is_the_last_weekday_of_the_month():
 
     assert last_weekday_of_month(date(2026, 5, 10)) == date(2026, 5, 29)  # 31 May 2026 is a Sunday
     assert last_weekday_of_month(date(2026, 12, 1)) == date(2026, 12, 31)
+
+
+# --- your plan and the guardrails (docs/decisions.md, 2026-12-26) -------------------------
+
+
+def test_app_buys_need_a_plan_and_a_full_emergency_fund(settings, tmp_path, clock):
+    state = live(settings, tmp_path, clock, passed={"breakout"}, plan=None).state()
+    assert state["instruction"]["kind"] == "nothing" and "Fill in your plan" in state["blocked"][0]["reason"]
+    short = live(settings, tmp_path / "b", clock, passed={"breakout"}, plan={**FULL_PLAN, "emergency_fund": 1000})
+    assert "emergency fund" in short.state()["blocked"][0]["reason"]
+
+
+def test_the_trading_money_cap_blocks_an_app_buy(settings, tmp_path, clock):
+    small = {**FULL_PLAN, "index_fund_value": 1000, "trading_money": 1000}  # cap ₹200
+    state = live(settings, tmp_path, clock, passed={"breakout"}, plan=small).state()
+    assert state["instruction"]["kind"] == "nothing" and "over your cap" in state["blocked"][0]["reason"]
+
+
+def test_a_due_sip_is_an_instruction_until_recorded(sample):
+    assert instruction(sample)["kind"] == "nothing"  # the sample's SIP for this month is already recorded
+    sample.control("sip_due")
+    ins = instruction(sample)
+    assert ins["kind"] == "invest" and ins["confirm"]["month"] == "2026-12" and ins["confirm"]["amount"] == 10000
+    result = sample.app.invested("2026-12", 12000)
+    assert "₹12,000.00 invested for December 2026" in result["message"]
+    assert instruction(sample)["kind"] == "nothing"
+    with pytest.raises(ActionError, match="already recorded"):
+        sample.app.invested("2026-12", 10000)
+    with pytest.raises(ActionError, match="this month"):
+        sample.app.invested("2026-11", 10000)
+
+
+def test_a_sip_comes_first_when_prices_are_stale(sample, clock):
+    sample.control("sip_due")
+    sample.control("stale")
+    clock.tick(61)
+    state = sample.app.state()
+    assert state["instruction"]["kind"] == "invest" and state["waiting"] == 1  # then "Wait. Don't trade."
+    sample.app.invested("2026-12", 10000)
+    assert instruction(sample)["kind"] == "wait"
+
+
+def test_order_is_sells_then_sip_then_buys(sample):
+    sample.control("buy")
+    first = instruction(sample)
+    sample.app.bought(first["id"], first["confirm"]["price"], first["confirm"]["quantity"])
+    sample.control("stop", first["confirm"]["symbol"])
+    sample.control("sip_due")
+    for setup in sample.app.setups[1:]:
+        sample.control("buy", setup.signal.symbol)
+    assert instruction(sample)["kind"] == "sell"
+    sell = instruction(sample)
+    sample.app.sold(int(sell["id"]), sell["confirm"]["price"])
+    assert instruction(sample)["kind"] == "invest"
+    sample.app.invested("2026-12", 10000)
+    assert instruction(sample)["kind"] == "buy"
+
+
+def test_a_losing_streak_pauses_buys_until_you_review(sample):
+    sample.control("losses")
+    sample.control("buy")
+    state = sample.app.state()
+    assert state["instruction"]["kind"] == "nothing" and "losses" in state["blocked"][0]["reason"]
+    assert state["guard"]["pause"]["can_review"] and state["guard"]["streak"]["count"] == 2
+    with pytest.raises(ActionError, match="at least 20 characters"):
+        sample.app.reviewed("bad luck")
+    sample.app.reviewed("I bought before the close confirmed; I will wait for it next time.")
+    state = sample.app.state()
+    assert state["guard"]["pause"] is None and state["instruction"]["kind"] == "buy"
+    assert sample.app.journal.reviews()[0]["note"].startswith("I bought before")
+    with pytest.raises(ActionError, match="not paused"):
+        sample.app.reviewed("Nothing went wrong this time at all, honestly.")
+
+
+def test_a_review_waits_for_the_next_trading_day(settings, tmp_path, clock):
+    app = live(settings, tmp_path, clock)
+    for n in range(2):
+        trade = app.journal.record_buy(f"own|X|{n}", "TEST", 10, 100, 96, 108, clock())
+        app.journal.record_sell(trade, 96, -45.0, "stop", clock())
+    pause = app.state()["guard"]["pause"]
+    assert pause and not pause["can_review"] and pause["review_from"] == "2026-12-24"
+    with pytest.raises(ActionError, match="from 2026-12-24"):
+        app.reviewed("Both stops were too tight for how much the share moves.")
+    clock.now = clock.now + timedelta(days=1)
+    assert app.reviewed("Both stops were too tight for how much the share moves.")["ok"]
+
+
+def test_the_two_thousand_stop_also_waits_for_a_review(settings, tmp_path, clock):
+    app = live(settings, tmp_path, clock)
+    trade = app.journal.record_buy("own|X|0", "TEST", 100, 100, 80, 140, clock() - timedelta(days=3))
+    app.journal.record_sell(trade, 79, -2100.0, "stop", clock() - timedelta(days=2))
+    pause = app.state()["guard"]["pause"]
+    assert pause and "₹2,000.00 stop" in pause["reason"] and pause["can_review"]
+
+
+def test_check_a_trade_logs_every_check_and_can_record_the_trade(server):
+    status, _, body = call(server, "/api/check", {"symbol": "DEMOA", "source": "tip", "buy_price": 700,
+                                                  "stop": 640, "quantity": 7})
+    verdict = json.loads(body)
+    assert status == 200 and verdict["title"] == "Don't trade" and not verdict["allowed"]
+    assert any(c["name"] == "Source" and c["result"] == "fail" for c in verdict["checks"])
+    recent = json.loads(call(server, "/api/check")[2])["recent"]
+    assert recent[0]["symbol"] == "DEMOA" and recent[0]["verdict"] == "Don't trade"
+    status, _, body = call(server, "/api/check", {"symbol": "DEMOA", "source": "own", "buy_price": "x"})
+    assert status == 400 and "numbers" in json.loads(body)["error"]
+    status, _, body = call(server, "/api/placed", {"symbol": "DEMOA", "source": "own", "buy_price": 700,
+                                                   "stop": 640, "quantity": 7})
+    assert status == 200 and "Today tracks it" in json.loads(body)["message"]
+    holding = json.loads(call(server, "/api/state")[2])["holdings"][0]
+    assert holding["symbol"] == "DEMOA" and holding["stop"] == 640 and holding["target"] == 820
+    assert call(server, "/api/sold", {"id": holding["trade_id"], "price": 710})[0] == 200  # sold early, by hand
+    assert call(server, "/api/placed", {"symbol": "DEMOA", "source": "own", "buy_price": 700, "stop": "",
+                                        "quantity": 7})[0] == 400
+
+
+def test_the_plan_screen_saves_and_explains_your_figures(server):
+    view = json.loads(call(server, "/api/plan")[2])
+    assert view["plan"]["sip_day"] == 1 and view["emergency"]["ok"] and view["trading"]["cap"] == 70000
+    assert any("direct plan" in point for point in view["fund_points"]) and "0.22%" in view["fund_points"][2]
+    status, _, body = call(server, "/api/plan", {**FULL_PLAN, "sip_day": 31})
+    assert status == 400 and "1 to 28" in json.loads(body)["error"]
+    status, _, body = call(server, "/api/plan", {**FULL_PLAN, "emergency_fund": 100000})
+    saved = json.loads(body)["view"]
+    assert status == 200 and not saved["emergency"]["ok"] and saved["emergency"]["target"] == 240000
+
+
+def test_plan_file_is_readable_by_you_only(tmp_path):
+    PlanStore(tmp_path / "plan.sqlite")
+    assert stat.S_IMODE((tmp_path / "plan.sqlite").stat().st_mode) == 0o600
+
+
+def test_every_screen_links_the_plan_and_check_screens(server):
+    for page in ("/", "/plan", "/check", "/detail", "/momentum"):
+        body = call(server, page)[2]
+        assert b'href="/plan"' in body and b'href="/check"' in body
+
+
+def test_delete_plan_removes_only_the_plan_files(tmp_path, monkeypatch):
+    from tradeguide.data import __main__ as cli
+    from tradeguide.web import plan_store
+
+    plan, sample = tmp_path / "plan.sqlite", tmp_path / "plan-sample.sqlite"
+    market = tmp_path / "market.sqlite"
+    for path in (plan, sample, market):
+        path.write_bytes(b"x")
+    monkeypatch.setattr(plan_store, "PLAN_PATH", plan)
+    monkeypatch.setattr(plan_store, "SAMPLE_PLAN_PATH", sample)
+    assert cli.main(["delete", "--plan", "--yes"]) == 0
+    assert not plan.exists() and not sample.exists() and market.exists()

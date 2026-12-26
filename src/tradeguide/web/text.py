@@ -83,3 +83,33 @@ PLACEHOLDER = "Money per trade is still a placeholder. Set the real amount befor
 HOLDINGS_NOT_READ = "Holdings are not read from Angel One yet (stage 4). Check them yourself before acting."
 SAMPLE_NOTICE = "SAMPLE DATA. The rules have not passed their tests: these signals are for trying the screens only."
 UPCOMING_NOTE = "Trigger prices of setups being watched. These are not predictions."
+
+
+def sip(amount: str) -> dict:
+    return {
+        "title": f"Invest {amount} in your index fund",
+        "steps": [
+            f"Put {amount} into your Nifty 50 index fund, in the app you invest with.",
+            "Then press “I invested it”. If you put in a different amount, change it before saving.",
+        ],
+    }
+
+
+def sip_why(amount: str, day: int) -> list[str]:
+    return [
+        f"Your plan: {amount} on day {day} of each month.",
+        "Investing every month, whatever the market is doing, is the part of this app with evidence behind it. In "
+        "every test so far, a Nifty 50 index fund did better than the trading rules after costs and tax.",
+        "This is not a prediction. Index funds fall when the market falls; the plan works over years, not months.",
+    ]
+
+
+FUND_POINTS = (
+    "It tracks the Nifty 50 index.",
+    "It is a direct plan, not a regular plan, so no distributor commission comes out of your returns.",
+    "Its expense ratio (the yearly fee) is low. The app's comparisons assume {fee}% a year.",
+    "Its tracking error is low: it follows the index closely.",
+    "The app names no fund. Compare them on these points in the app you invest with.",
+)
+PLAN_PRIVACY = ("Your figures stay on this computer, in data/plan.sqlite, never in the project's files. Delete them "
+                "with: python -m tradeguide.data delete --plan")

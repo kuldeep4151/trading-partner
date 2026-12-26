@@ -13,6 +13,8 @@
     <a class="brand" href="/"><img src="/static/icon.svg" alt="">Trading guide</a>
     <nav class="nav" aria-label="Screens">
       <a href="/" aria-current="page">Today</a>
+      <a href="/plan">Plan</a>
+      <a href="/check">Check a trade</a>
       <a href="/detail">Charts and journal</a>
       <a href="/momentum">Momentum</a>
     </nav>
@@ -60,6 +62,13 @@
     </div>
 
     <aside class="stack">
+      <section id="guard-card" class="card">
+        <div class="card-head"><h2>Before you trade</h2><a href="/check">Check a trade idea</a></div>
+        <div id="pause" class="callout" hidden></div>
+        <p id="emergency-note" class="section-note" hidden></p>
+        <ul id="limits" class="limits"></ul>
+      </section>
+
       <section id="sample-controls" class="card controls" hidden>
         <div class="card-head"><h2>Practice controls</h2></div>
         <p class="muted section-note">Made-up prices, for trying every path of the screens.</p>
@@ -85,6 +94,15 @@
           <div class="control-grid">
             <button type="button" data-action="mismatch">Make them differ</button>
             <button type="button" data-action="match">Make them match</button>
+          </div>
+        </div>
+        <div class="control-group">
+          <h3>Your plan</h3>
+          <div class="control-grid">
+            <button type="button" data-action="sip_due">Make the SIP due</button>
+            <button type="button" data-action="losses">Two losing trades</button>
+            <button type="button" data-action="emergency_short">Emergency fund short</button>
+            <button type="button" data-action="emergency_full">Emergency fund full</button>
           </div>
         </div>
         <div class="control-group">
@@ -158,6 +176,43 @@
     <div class="dialog-actions">
       <button type="button" class="quiet" id="sell-cancel">Back</button>
       <button type="submit" class="primary">Yes, I sold it</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="invest-dialog" aria-labelledby="invest-title">
+  <form id="confirm-invest" novalidate>
+    <div class="dialog-head">
+      <h2 id="invest-title">Record this month's SIP</h2>
+      <button type="button" class="close" aria-label="Close"><span data-icon="close"></span></button>
+    </div>
+    <p class="reassure">This records money you have already put into your index fund yourself. The app cannot buy anything.</p>
+    <label class="field"><span>Amount you invested (₹)</span>
+      <input id="invest-amount" type="number" step="1" min="0" inputmode="decimal" required>
+      <small id="invest-hint"></small></label>
+    <p id="invest-error" class="form-error" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" class="quiet" id="invest-cancel">Back</button>
+      <button type="submit" class="primary">Yes, I invested it</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="review-dialog" aria-labelledby="review-title">
+  <form id="confirm-review" novalidate>
+    <div class="dialog-head">
+      <h2 id="review-title">Review your losses</h2>
+      <button type="button" class="close" aria-label="Close"><span data-icon="close"></span></button>
+    </div>
+    <p class="reassure">Look at the losing trades in Charts and journal first. What went wrong, and what will you do
+      differently? The note stays in your journal.</p>
+    <label class="field"><span>What went wrong</span>
+      <textarea id="review-note" rows="4" required></textarea>
+      <small id="review-hint"></small></label>
+    <p id="review-error" class="form-error" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" class="quiet" id="review-cancel">Back</button>
+      <button type="submit" class="primary">Save and lift the pause</button>
     </div>
   </form>
 </dialog>

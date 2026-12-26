@@ -7,6 +7,7 @@ const KINDS = {  // icon and label for each kind of instruction
   sell: ["sell", "Sell"],
   wait: ["wait", "Don't trade"],
   holdings: ["alert", "Check first"],
+  invest: ["calendar", "Monthly SIP"],
   nothing: ["check", "All clear"],
 };
 let state = null;
@@ -15,6 +16,8 @@ let shown = null;  // what was last drawn, so an unchanged instruction is not re
 let lastKey = null;
 let buying = null;
 let selling = null;
+let investing = null;
+let guardShown = null;
 
 function show(s) {
   state = s;
@@ -25,6 +28,7 @@ function show(s) {
   $("notes").replaceChildren(...s.notes.filter((n) => n.tone !== "sample").map((n) =>
     el("div", { class: "notice " + n.tone }, icon(n.tone === "warn" ? "alert" : "info"), el("p", { text: n.text }))));
   instruction(s.instruction, s.waiting);
+  guard(s.guard);
   holdings(s.holdings);
   upcoming(s);
   watching(s.watching);
@@ -90,8 +94,49 @@ function holdings(items) {
         track,
         el("div", { class: "range-labels num" }, el("span", { text: "Stop " + rupees(h.stop) }),
           el("span", { text: "Target " + rupees(h.target) }))),
-      el("p", { class: "muted", text: "Before charges. The tick on the bar is your buy price." }));
+      el("div", { class: "holding-foot" },
+        el("p", { class: "muted", text: "Before charges. The tick on the bar is your buy price." }),
+        sellButton(h)));
   }));
+}
+
+// "I sold it" on a holding, for a sale before its stop, target or time limit.
+function sellButton(h) {
+  const button = el("button", { type: "button", class: "small" }, "I sold it");
+  button.addEventListener("click", () =>
+    openSell({ id: String(h.trade_id), confirm: { symbol: h.symbol, quantity: h.quantity, price: h.price } }));
+  return button;
+}
+
+function guard(g) {
+  const drawn = JSON.stringify(g);
+  if (drawn === guardShown) return;
+  guardShown = drawn;
+  const pause = $("pause");
+  pause.hidden = !g.pause;
+  if (g.pause) {
+    const p = g.pause;
+    pause.replaceChildren(icon("lock"), el("div", {},
+      el("p", {}, el("b", { text: "Trading is paused. " }), p.reason),
+      p.can_review ? reviewButton(p) : el("p", { class: "muted", text: `You can review from ${niceDate(p.review_from)}, the next trading day after your last sale.` })));
+  }
+  const note = $("emergency-note");
+  note.hidden = g.emergency.ok;
+  note.replaceChildren(g.emergency.detail + " ", el("a", { href: "/plan", text: g.plan ? "Open your plan" : "Fill in your plan" }));
+  $("limits").replaceChildren(...limitRows(g));
+}
+
+function reviewButton(p) {
+  const button = el("button", { type: "button", class: "small" }, "I've reviewed my losses");
+  button.addEventListener("click", () => {
+    $("review-note").value = "";
+    $("review-error").hidden = true;
+    $("review-dialog").dataset.min = p.min_note;
+    checkReview();
+    $("review-dialog").showModal();
+    $("review-note").focus();
+  });
+  return button;
 }
 
 function detailLink(symbol) {
@@ -131,10 +176,10 @@ function watching(items) {
 
 function closeDialogs() {
   let closed = false;
-  for (const id of ["buy-dialog", "sell-dialog"]) {
+  for (const id of ["buy-dialog", "sell-dialog", "invest-dialog"]) {
     if ($(id).open) { $(id).close(); closed = true; }
   }
-  buying = selling = null;
+  buying = selling = investing = null;
   return closed;
 }
 
@@ -200,10 +245,38 @@ function openSell(ins) {
   $("sell-price").select();
 }
 
+function checkInvest() {
+  const amount = Number($("invest-amount").value);
+  const ok = amount > 0;
+  mark($("invest-amount"), $("invest-hint"), ok, ok ? `Your plan says ${wholeRupees(investing.confirm.amount)}.` : "Enter the amount, above ₹0");
+  document.querySelector("#confirm-invest [type=submit]").disabled = !ok;
+  return ok;
+}
+
+function openInvest(ins) {
+  investing = ins;
+  $("invest-title").textContent = `Record your SIP for ${ins.confirm.month_label}`;
+  $("invest-amount").value = ins.confirm.amount;
+  $("invest-error").hidden = true;
+  checkInvest();
+  $("invest-dialog").showModal();
+  $("invest-amount").select();
+}
+
+function checkReview() {
+  const min = Number($("review-dialog").dataset.min || 0);
+  const length = $("review-note").value.trim().length;
+  const ok = length >= min;
+  mark($("review-note"), $("review-hint"), ok || length === 0, ok ? `${length} characters` : `At least ${min} characters (${length} so far)`);
+  document.querySelector("#confirm-review [type=submit]").disabled = !ok;
+  return ok;
+}
+
 async function submit(path, body, error) {
   const [ok, data] = await api(path, body);
   if (ok) {
     closeDialogs();
+    if ($("review-dialog").open) $("review-dialog").close();
     toast(data.message);
   } else {
     $(error).textContent = data.error;
@@ -217,6 +290,7 @@ $("main").addEventListener("click", async () => {
   const action = current.button.action;
   if (action === "bought") openBuy(current);
   else if (action === "sold") openSell(current);
+  else if (action === "invested") openInvest(current);
   else if (action === "holdings_ok") {
     const [ok, data] = await api("/api/holdings_ok", {});
     toast(data.message || data.error, !ok);
@@ -233,10 +307,18 @@ $("skip").addEventListener("click", async () => {
 $("buy-price").addEventListener("input", checkBuy);
 $("buy-qty").addEventListener("input", checkBuy);
 $("sell-price").addEventListener("input", checkSell);
+$("invest-amount").addEventListener("input", checkInvest);
+$("review-note").addEventListener("input", checkReview);
 $("buy-cancel").addEventListener("click", closeDialogs);
 $("sell-cancel").addEventListener("click", closeDialogs);
-document.querySelectorAll("dialog .close").forEach((b) => b.addEventListener("click", closeDialogs));
-document.querySelectorAll("dialog").forEach((d) => d.addEventListener("close", () => { buying = selling = null; }));
+$("invest-cancel").addEventListener("click", closeDialogs);
+$("review-cancel").addEventListener("click", () => $("review-dialog").close());
+document.querySelectorAll("dialog .close").forEach((b) => b.addEventListener("click", () => { closeDialogs(); $("review-dialog").close(); }));
+document.querySelectorAll("dialog").forEach((d) => d.addEventListener("close", () => {
+  if (d.id === "buy-dialog") buying = null;
+  if (d.id === "sell-dialog") selling = null;
+  if (d.id === "invest-dialog") investing = null;
+}));
 
 $("confirm-buy").addEventListener("submit", (event) => {
   event.preventDefault();
@@ -248,6 +330,18 @@ $("confirm-sell").addEventListener("submit", (event) => {
   event.preventDefault();
   if (!selling || !checkSell()) return;
   submit("/api/sold", { id: selling.id, price: $("sell-price").value }, "sell-error");
+});
+
+$("confirm-invest").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!investing || !checkInvest()) return;
+  submit("/api/invested", { month: investing.confirm.month, amount: $("invest-amount").value }, "invest-error");
+});
+
+$("confirm-review").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!checkReview()) return;
+  submit("/api/reviewed", { note: $("review-note").value }, "review-error");
 });
 
 document.querySelectorAll("#sample-controls button").forEach((button) => {

@@ -2,18 +2,26 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime, time, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Callable
 
 from ..candles import load_csv
 from ..demo import SAMPLE_DIR
+import numpy as np
+
 from ..engine import scan_day, scan_history
+from ..invest import month_key, plan_from_form
 from ..settings import Settings
 from .advice import App, Setup, passed_rules, sample_price
 from .journal import JOURNAL_PATH, SAMPLE_JOURNAL_PATH, Journal
+from .plan_store import PLAN_PATH, PlanStore
 from .prices import ManualHoldings, ManualPrices, NoBrokerHoldings, NoFeed, india_now
+
+# A made-up plan for the sample session: the emergency fund is full and the trading money cap is ₹70,000.
+SAMPLE_PLAN = {"monthly_expenses": 40000, "emergency_fund": 240000, "sip_amount": 10000, "sip_day": 1,
+               "index_fund_value": 600000, "trading_money": 100000}
 
 
 @lru_cache(maxsize=16)
@@ -30,6 +38,7 @@ class SampleSession:
                  clock: Callable[[], datetime] = india_now, sample_dir: Path = SAMPLE_DIR):
         self.settings = settings
         self.journal_path = Path(journal_path)
+        self.plan_path = self.journal_path.with_name("plan-sample.sqlite")  # data/plan-sample.sqlite by default
         self.clock = clock
         self.prices = ManualPrices(clock)
         self.broker = ManualHoldings(None)
@@ -63,7 +72,36 @@ class SampleSession:
             clock=clock,
             always_open=True,
             candles_by_symbol=charts,
+            plan_store=self._sample_plan(),
         )
+
+    def _sample_plan(self) -> PlanStore:
+        """The made-up plan, with this month's SIP already recorded so the screens start calm."""
+        store = PlanStore(self.plan_path)
+        if store.current() is None:
+            now = self.clock()
+            store.save(plan_from_form(SAMPLE_PLAN), now)
+            store.record_sip(month_key(now.date()), SAMPLE_PLAN["sip_amount"], now)
+        return store
+
+    def _plan_control(self, action: str) -> dict:
+        store, now = self.app.plan_store, self.clock()
+        if action == "sip_due":
+            store.forget_sip(month_key(now.date()))
+            return {"ok": True, "message": "This month's sample SIP is due again."}
+        if action in ("emergency_short", "emergency_full"):
+            fund = 100000 if action == "emergency_short" else SAMPLE_PLAN["emergency_fund"]
+            store.save(plan_from_form({**SAMPLE_PLAN, "emergency_fund": fund}), now)
+            return {"ok": True, "message": f"Sample emergency fund set to ₹{fund:,}."}
+        # Two losing trades, the last sold two trading days ago, so the pause and the review can be tried today.
+        sold = np.busday_offset(np.datetime64(now.date()), -2, roll="backward").astype(date)
+        symbol = self.app.watchlist[0]["symbol"]
+        for n, net in enumerate((-350.0, -420.0)):
+            at = datetime.combine(sold - timedelta(days=1 - n), time(15, 0), tzinfo=now.tzinfo)
+            trade = self.app.journal.record_buy(f"sample-loss|{at.isoformat()}", symbol, 10, 100.0, 96.0, 108.0,
+                                                at - timedelta(days=3))
+            self.app.journal.record_sell(trade, 96.0, net, "stop", at)
+        return {"ok": True, "message": "Two losing sample trades added: the losing-streak pause is on."}
 
     def control(self, action: str, symbol: str | None = None) -> dict:
         """The sample controls: move a price, stop or resume the feed, fake a holdings mismatch, start over."""
@@ -87,8 +125,11 @@ class SampleSession:
             return {"ok": True, "message": "Angel One holdings faked " + ("to differ." if action == "mismatch" else "to match.")}
         if action == "reset":
             self.journal_path.unlink(missing_ok=True)
+            self.plan_path.unlink(missing_ok=True)
             self.__init__(self.settings, self.journal_path, self.clock)
             return {"ok": True, "message": "Sample session started again."}
+        if action in ("sip_due", "emergency_short", "emergency_full", "losses"):
+            return self._plan_control(action)
         if symbol is None:  # default: the held share for stop/target, else the first signal
             symbol = holdings[0].symbol if holdings and action in ("stop", "target") else (
                 app.setups[0].signal.symbol if app.setups else None)
@@ -101,7 +142,8 @@ class SampleSession:
         return {"ok": True, "message": f"Sample price of {setup.signal.symbol} set to ₹{price:,.2f}."}
 
 
-def live_app(settings: Settings, clock: Callable[[], datetime] = india_now, journal_path=JOURNAL_PATH) -> App:
+def live_app(settings: Settings, clock: Callable[[], datetime] = india_now, journal_path=JOURNAL_PATH,
+             plan_path=PLAN_PATH) -> App:
     """Your stored Angel One daily candles. There is no live price feed until stage 4."""
     from ..data.adjust import load_actions
     from ..data.history import load_history
@@ -141,5 +183,6 @@ def live_app(settings: Settings, clock: Callable[[], datetime] = india_now, jour
         clock=clock,
         passed_rules=passed_rules(),
         candles_by_symbol=charts,
+        plan_store=PlanStore(plan_path),
     )
 

@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trading guide: your plan</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/"><img src="/static/icon.svg" alt="">Trading guide</a>
+    <nav class="nav" aria-label="Screens">
+      <a href="/">Today</a>
+      <a href="/plan" aria-current="page">Plan</a>
+      <a href="/check">Check a trade</a>
+      <a href="/detail">Charts and journal</a>
+      <a href="/momentum">Momentum</a>
+    </nav>
+    <div class="status-pills">
+      <span id="mode" class="pill"><span class="dot"></span><span>…</span></span>
+    </div>
+  </div>
+</header>
+
+<main class="page">
+  <div class="page-head">
+    <h1>Your plan</h1>
+    <p class="muted">Invest every month first. Trading, if any, is a small extra.</p>
+  </div>
+  <div class="columns">
+    <div class="stack">
+      <section id="start" class="card status-card info" hidden>
+        <div class="instruction-top">
+          <div class="kind-icon"><span data-icon="calendar"></span></div>
+          <span class="kind-label">Start here</span>
+        </div>
+        <h2 class="title">Fill in your figures below</h2>
+        <p>The app uses them to check your emergency fund, remind you of your monthly SIP and cap the money you put
+          into trades. Until then, every trade check fails.</p>
+      </section>
+
+      <div id="status" class="facts" hidden>
+        <section id="em-card" class="fact">
+          <div class="label"><span data-icon="lock"></span>Emergency fund</div>
+          <div id="em-value" class="value"></div>
+          <div class="meter" role="progressbar" aria-label="Emergency fund against its target" id="em-meter"><div id="em-fill"></div></div>
+          <div id="em-detail" class="sub"></div>
+        </section>
+        <section id="sip-card" class="fact">
+          <div class="label"><span data-icon="calendar"></span>Monthly SIP</div>
+          <div id="sip-value" class="value"></div>
+          <div id="sip-status" class="sub"></div>
+          <form id="sip-form" class="inline-form" novalidate hidden>
+            <label class="field"><span>Amount you invested (₹)</span>
+              <input id="sip-amount-now" type="number" step="1" min="0" inputmode="decimal"></label>
+            <button type="submit" class="primary small">I invested it</button>
+          </form>
+          <div id="sip-streak" class="sub"></div>
+        </section>
+        <section id="cap-card" class="fact">
+          <div class="label"><span data-icon="chart"></span>Trading money cap</div>
+          <div id="cap-value" class="value"></div>
+          <div class="meter" role="progressbar" aria-label="Money in trades against the cap" id="cap-meter"><div id="cap-fill"></div></div>
+          <div id="cap-detail" class="sub"></div>
+        </section>
+      </div>
+
+      <section class="card">
+        <div class="card-head"><h2>Your figures</h2><span id="saved-at" class="muted"></span></div>
+        <form id="plan-form" class="form-grid" novalidate>
+          <label class="field"><span>Monthly expenses (₹)</span>
+            <input name="monthly_expenses" type="number" step="1" min="0" inputmode="decimal" required>
+            <small>What a normal month costs you, including rent and loan payments.</small></label>
+          <label class="field"><span>Emergency fund (₹)</span>
+            <input name="emergency_fund" type="number" step="1" min="0" inputmode="decimal" required>
+            <small>Savings or fixed deposits you can reach within days. Not shares.</small></label>
+          <label class="field"><span>Monthly SIP (₹)</span>
+            <input name="sip_amount" type="number" step="1" min="0" inputmode="decimal" required>
+            <small>What you will invest each month. You choose it; 0 while the emergency fund builds is fine.</small></label>
+          <label class="field"><span>SIP day (1–28)</span>
+            <input name="sip_day" type="number" step="1" min="1" max="28" inputmode="numeric" required>
+            <small>The day of the month you invest.</small></label>
+          <label class="field"><span>Index fund value now (₹)</span>
+            <input name="index_fund_value" type="number" step="1" min="0" inputmode="decimal" required>
+            <small>What your Nifty 50 index fund is worth today. Update it every few months.</small></label>
+          <label class="field"><span>Money kept for trading (₹)</span>
+            <input name="trading_money" type="number" step="1" min="0" inputmode="decimal" required>
+            <small>Money set aside for trades, including any in open trades. 0 is a fine answer.</small></label>
+          <p id="plan-error" class="form-error wide" role="alert" hidden></p>
+          <div class="wide actions"><button type="submit" class="primary">Save my plan</button></div>
+        </form>
+        <p id="privacy" class="muted"></p>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>SIP record</h2><span id="sip-total" class="muted"></span></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Month</th><th class="r">Invested</th><th>Recorded</th></tr></thead>
+            <tbody id="sips"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <aside class="stack">
+      <section class="card">
+        <div class="card-head"><h2>Why this comes first</h2></div>
+        <ul class="rules">
+          <li>In every test so far, a Nifty 50 index fund did better than the trading rules after costs and tax.</li>
+          <li>Investing the same amount every month means you never have to guess when to buy.</li>
+          <li>An emergency fund means you never have to sell investments, or trade, because money is short.</li>
+          <li>The cap keeps any trading small next to what you have invested.</li>
+        </ul>
+      </section>
+      <section class="card">
+        <div class="card-head"><h2>Choosing an index fund</h2></div>
+        <ul id="fund-points" class="rules"></ul>
+      </section>
+    </aside>
+  </div>
+</main>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="/static/common.js"></script>
+<script src="/static/plan.js"></script>
+</body>
+</html>

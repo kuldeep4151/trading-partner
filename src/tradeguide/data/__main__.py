@@ -7,6 +7,8 @@
                                         download 15-minute candles, development period only
     python -m tradeguide.data status    show what is stored
     python -m tradeguide.data delete    delete all stored Angel One data
+    python -m tradeguide.data delete --plan
+                                        delete your plan's figures and SIP records instead
 
 fetch reads your login from config/secrets.toml. It never prints it.
 """
@@ -157,6 +159,23 @@ def delete(yes: bool) -> int:
     return 0
 
 
+def delete_plan(yes: bool) -> int:
+    from ..web.plan_store import PLAN_PATH, SAMPLE_PLAN_PATH
+
+    paths = [p for p in (PLAN_PATH, SAMPLE_PLAN_PATH) if p.exists()]
+    if not paths:
+        print("No plan stored.")
+        return 0
+    names = " and ".join(str(p) for p in paths)
+    if not yes and input(f"Delete {names}: your plan's figures and SIP records? Type yes: ").strip().lower() != "yes":
+        print("Nothing deleted.")
+        return 1
+    for path in paths:
+        path.unlink()
+        print(f"Deleted {path}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m tradeguide.data", description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -168,6 +187,7 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("status", help="show what is stored")
     remove = commands.add_parser("delete", help="delete all stored Angel One data")
     remove.add_argument("--yes", action="store_true", help="do not ask first")
+    remove.add_argument("--plan", action="store_true", help="delete your plan's figures and SIP records instead")
     args = parser.parse_args(argv)
     if args.command == "fetch":
         return fetch(former=args.former_members, for_final=args.for_final_test)
@@ -175,7 +195,7 @@ def main(argv: list[str] | None = None) -> int:
         return fetch(intraday=True)
     if args.command == "status":
         return status()
-    return delete(args.yes)
+    return delete_plan(args.yes) if args.plan else delete(args.yes)
 
 
 if __name__ == "__main__":

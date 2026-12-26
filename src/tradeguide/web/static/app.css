@@ -357,6 +357,61 @@ svg.chart { display: block; width: 100%; height: auto; touch-action: pan-y; }
 .rules { margin: 0; padding-left: 22px; display: grid; gap: 8px; color: var(--text-2); }
 .rules li::marker { color: var(--muted); font-weight: 600; }
 
+/* --- your plan and the guardrails ---------------------------------------------------- */
+
+.instruction.invest { --tone: var(--buy); --tone-soft: var(--buy-soft); }
+.instruction.invest button.primary { background: var(--buy); border-color: var(--buy); color: #fff; }
+@media (prefers-color-scheme: dark) { .instruction.invest button.primary { color: #0f0f0f; } }
+button.small { min-height: 32px; padding: 5px 12px; font-size: 13px; border-radius: 8px; }
+
+.limits { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; font-size: 14px; }
+.limits li { display: grid; grid-template-columns: 20px 1fr auto; gap: 8px; align-items: center; padding: 7px 0;
+             border-top: 1px solid var(--line); }
+.limits li:first-child { border-top: 0; }
+.limits .icon { width: 17px; height: 17px; }
+.limits .ok { color: var(--buy); } .limits .no { color: var(--sell); }
+.limits li.over { color: var(--text); font-weight: 600; }
+.limits li span:last-child { text-align: right; color: var(--text-2); }
+#guard-card .callout, #pause-note { margin-bottom: 12px; }
+#guard-card .callout .icon, #pause-note .icon { color: var(--sell); }
+#guard-card .callout p + * { margin-top: 8px; }
+#emergency-note { color: var(--warn); font-size: 14px; }
+
+.holding-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+.fact.good .meter div { background: var(--buy); }
+.fact.good .meter { background: var(--buy-soft); }
+.fact.short .meter div { background: var(--warn); }
+.fact.short .meter { background: var(--warn-soft); }
+.fact .value { font-size: 18px; }
+.inline-form { display: flex; gap: 8px; align-items: end; margin: 10px 0 4px; flex-wrap: wrap; }
+.inline-form .field { flex: 1; min-width: 140px; }
+
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; align-items: start; }
+.form-grid .wide { grid-column: 1 / -1; }
+@media (max-width: 560px) { .form-grid { grid-template-columns: minmax(0, 1fr); } }
+.field textarea { padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--bg);
+                  font: inherit; color: inherit; width: 100%; resize: vertical; }
+.field textarea:focus { outline: 2px solid var(--primary); outline-offset: 0; border-color: transparent; }
+.field textarea[aria-invalid="true"] { border-color: var(--sell); }
+fieldset.field { border: 0; padding: 0; margin: 0; min-width: 0; }
+fieldset.field legend { font-size: 13px; font-weight: 600; color: var(--text-2); padding: 0; margin-bottom: 6px; }
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 6px; }
+.choice { display: flex; gap: 10px; align-items: center; padding: 9px 12px; border: 1px solid var(--line-strong);
+          border-radius: 10px; cursor: pointer; font-size: 14px; }
+.choice:hover { background: var(--surface-2); }
+.choice:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); }
+.choice input { accent-color: var(--primary); margin: 0; width: auto; padding: 0; flex: none; }
+.choice span { font-size: 14px; font-weight: 500; color: var(--text); }
+
+.verdict { --tone: var(--text-2); --tone-soft: var(--surface-2); border-top: 4px solid var(--tone); }
+.verdict.fail { --tone: var(--sell); --tone-soft: var(--sell-soft); }
+.verdict.warn { --tone: var(--warn); --tone-soft: var(--warn-soft); }
+.verdict.ok { --tone: var(--buy); --tone-soft: var(--buy-soft); }
+.verdict .title { font-size: 24px; margin-bottom: 6px; }
+.verdict > p { color: var(--text-2); }
+.checks .warn { color: var(--warn); }
+
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }

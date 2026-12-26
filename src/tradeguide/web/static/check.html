@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trading guide: check a trade</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/"><img src="/static/icon.svg" alt="">Trading guide</a>
+    <nav class="nav" aria-label="Screens">
+      <a href="/">Today</a>
+      <a href="/plan">Plan</a>
+      <a href="/check" aria-current="page">Check a trade</a>
+      <a href="/detail">Charts and journal</a>
+      <a href="/momentum">Momentum</a>
+    </nav>
+    <div class="status-pills">
+      <span id="mode" class="pill"><span class="dot"></span><span>…</span></span>
+    </div>
+  </div>
+</header>
+
+<main class="page">
+  <div class="page-head">
+    <h1>Check a trade idea</h1>
+    <p class="muted">For an idea that is not on the Today screen. The app never says “buy”.</p>
+  </div>
+  <div class="columns">
+    <div class="stack">
+      <section class="card">
+        <form id="idea-form" class="form-grid" novalidate>
+          <label class="field"><span>Share (NSE symbol)</span>
+            <input name="symbol" list="symbols" autocomplete="off" autocapitalize="characters" required>
+            <datalist id="symbols"></datalist></label>
+          <fieldset class="field wide choices" id="sources">
+            <legend>Where did the idea come from?</legend>
+          </fieldset>
+          <label class="field"><span>Buy price (₹)</span>
+            <input name="buy_price" type="number" step="0.05" min="0" inputmode="decimal" required></label>
+          <label class="field"><span>Stop-loss (₹)</span>
+            <input name="stop" type="number" step="0.05" min="0" inputmode="decimal">
+            <small>The price you would sell at to limit the loss. Leave it empty if you have none.</small></label>
+          <label class="field"><span>Quantity (shares)</span>
+            <input name="quantity" type="number" step="1" min="1" inputmode="numeric" required></label>
+          <dl class="sums wide" id="preview">
+            <dt>Money needed</dt><dd id="pv-money">—</dd>
+            <dt>Loss if the stop is hit, before charges</dt><dd id="pv-loss">—</dd>
+          </dl>
+          <p id="idea-error" class="form-error wide" role="alert" hidden></p>
+          <div class="wide actions"><button type="submit" class="primary">Check it</button></div>
+        </form>
+      </section>
+
+      <section id="verdict" class="card verdict" hidden aria-live="polite">
+        <div class="instruction-top">
+          <div id="verdict-icon" class="kind-icon"></div>
+          <span id="verdict-label" class="kind-label"></span>
+        </div>
+        <h2 id="verdict-title" class="title"></h2>
+        <p id="verdict-summary"></p>
+        <div id="verdict-tiles" class="tiles"></div>
+        <ul id="verdict-checks" class="checks"></ul>
+        <div class="actions">
+          <button type="button" id="record" class="quiet" hidden>I placed this trade</button>
+          <a href="/plan">Your plan</a>
+        </div>
+      </section>
+    </div>
+
+    <aside class="stack">
+      <section class="card">
+        <div class="card-head"><h2>Your limits now</h2><a href="/">Today</a></div>
+        <p id="pause-note" class="callout" hidden></p>
+        <ul id="limits" class="limits"></ul>
+      </section>
+      <section class="card">
+        <div class="card-head"><h2>Recent checks</h2></div>
+        <ul id="recent" class="rows"></ul>
+      </section>
+    </aside>
+  </div>
+</main>
+
+<dialog id="record-dialog" aria-labelledby="record-title">
+  <form id="confirm-record" novalidate>
+    <div class="dialog-head">
+      <h2 id="record-title">Record this trade</h2>
+      <button type="button" class="close" aria-label="Close"><span data-icon="close"></span></button>
+    </div>
+    <p class="reassure">Only if you have placed it yourself in Angel One. Recording keeps your limits honest; it does
+      not make it a good trade. Today then tracks its stop, its target and its time limit.</p>
+    <dl class="sums" id="record-sums"></dl>
+    <p id="record-error" class="form-error" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" class="quiet" id="record-cancel">Back</button>
+      <button type="submit" class="primary">Record it</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="/static/common.js"></script>
+<script src="/static/check.js"></script>
+</body>
+</html>

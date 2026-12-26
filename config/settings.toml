@@ -193,3 +193,16 @@ capital_is_placeholder = true      # set the real momentum money, then make this
 # Pass rule for monthly momentum on the untouched data (your decision, 2026-12-24)
 min_monthly_returns = 36
 min_completed_trades = 50
+
+[invest]
+# Your plan (docs/decisions.md, 2026-12-26). Your own figures are entered on the
+# Plan screen and kept in data/plan.sqlite, never here: this file is public.
+emergency_months = 6               # emergency fund target: this many months of expenses
+trading_cap_pct = 10.0             # money in trades at most this % of your index fund + trading money
+
+[guard]
+# Guardrails on the screens only; the backtests do not use them.
+loss_streak_pause = 2              # pause after this many losing trades in a row (after charges)
+review_wait_days = 1               # "I've reviewed my losses" works from this many trading days after the last sale
+max_charges_to_risk_pct = 10.0     # a trade idea fails when round-trip charges exceed this % of its loss at the stop
+min_review_note_chars = 20         # the review note must say what went wrong

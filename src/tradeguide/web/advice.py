@@ -5,19 +5,26 @@ One instruction at a time, in this order:
 1. Stale prices in market hours: "Wait. Don't trade." and no buys.
 2. The app's holdings differ from Angel One's: ask before any advice.
 3. Sells (stop, target, time limit), before
-4. Buys the engine allows now, within the loss limits.
-5. Otherwise "Nothing to do now".
+4. your monthly SIP when it is due, before
+5. Buys the engine allows now, within the loss limits and your plan.
+6. Otherwise "Nothing to do now".
+
+A SIP does not depend on share prices, so when prices are stale or holdings differ
+it comes first and that warning next (docs/decisions.md, 2026-12-26).
 
 A buy is shown only for a rule that passed its final test (reports/final-test.json),
 or in the sample session, which is labelled as such. Outside the sample session no
-buy is shown while money per trade is still a placeholder.
+buy is shown while money per trade is still a placeholder. A buy is also blocked
+when there is no plan, the emergency fund is short, the losing-streak pause is on
+or the trading money cap would be exceeded.
 """
 
 from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from datetime import datetime
+import math
+from datetime import date, datetime
 from typing import Callable
 
 import numpy as np
@@ -25,12 +32,26 @@ import pandas as pd
 
 from ..backtest.costs import round_trip_charges
 from ..engine import EntryStatus, entry_for_price
+from ..guard import SOURCES, Account, IdeaError, account_block, check_idea, idea_from_form, streak_detail
+from ..invest import (
+    PlanError,
+    emergency_check,
+    emergency_target,
+    invested_total,
+    month_key,
+    next_sip_date,
+    plan_from_form,
+    sip_due,
+    sip_streak,
+    trading_cap,
+)
 from ..levels import resistance_levels, support_levels
 from ..patterns import Signal
-from ..risk import check_new_trade, round_to_tick, rupees, target_price
+from ..risk import check_new_trade, is_paused, round_to_tick, rupees, target_price
 from ..settings import PROJECT_ROOT, Settings
 from . import text
 from .journal import BOUGHT, CANCELLED, EXPIRED, SKIPPED, Holding, Journal
+from .plan_store import PlanStore
 from .prices import BrokerHoldings, PriceSource, market_open, stale_seconds
 
 FINAL_RECORD = PROJECT_ROOT / "reports" / "final-test.json"
@@ -70,6 +91,7 @@ class App:
     passed_rules: set[str] = field(default_factory=set)
     always_open: bool = False  # the sample market never closes, so every path can be tried
     candles_by_symbol: dict[str, pd.DataFrame] = field(default_factory=dict)  # for the chart of watched shares
+    plan_store: PlanStore | None = None  # your plan; without one, trades are blocked until you fill it in
 
     # --- the simple view ---------------------------------------------------
 
@@ -95,16 +117,18 @@ class App:
         if self.broker.holdings() is None:
             notes.append({"tone": "warn", "text": text.HOLDINGS_NOT_READ})
 
+        account = self._account(holdings, now)
         sells = [] if stale else self._sells(holdings, quotes, now)
-        buys, upcoming, blocked = ([], [], []) if stale else self._buys(holdings, quotes, now)
+        buys, upcoming, blocked = ([], [], []) if stale else self._buys(holdings, quotes, now, account)
+        sip = self._sip(now)
 
         if stale:
-            queue = [dict(kind="wait", **text.WAIT, why=text.wait_why(seconds))]
+            queue = sip + [dict(kind="wait", **text.WAIT, why=text.wait_why(seconds))]
         elif mismatch:
-            queue = [dict(kind="holdings", **text.HOLDINGS, why=mismatch, button={"label": "I've checked: the app is right",
-                                                                                  "action": "holdings_ok"})]
+            queue = sip + [dict(kind="holdings", **text.HOLDINGS, why=mismatch,
+                                button={"label": "I've checked: the app is right", "action": "holdings_ok"})]
         else:
-            queue = sells + buys
+            queue = sells + sip + buys
         instruction = queue[0] if queue else dict(kind="nothing", **text.NOTHING, why=[])
         return {
             "mode": "SAMPLE DATA" if self.sample else "LIVE",
@@ -119,6 +143,7 @@ class App:
             "upcoming": upcoming,
             "upcoming_note": text.UPCOMING_NOTE,
             "blocked": blocked,
+            "guard": self._guard_view(account, now),
             "sample": self.sample,
         }
 
@@ -157,7 +182,7 @@ class App:
             ))
         return out
 
-    def _buys(self, holdings: list[Holding], quotes, now: datetime):
+    def _buys(self, holdings: list[Holding], quotes, now: datetime, account: Account):
         buys, upcoming, blocked = [], [], []
         held = {h.symbol for h in holdings}
         placeholder = not self.sample and self.settings.risk.money_per_trade_is_placeholder
@@ -184,8 +209,10 @@ class App:
                                  "max_buy": sig.max_buy, "note": decision.reason})
                 continue
             limit = self._limits(sig.planned_loss, holdings, now)
-            if not limit.allowed:
-                blocked.append({"symbol": sig.symbol, "reason": limit.reason})
+            block = limit.reason if not limit.allowed else account_block(account, self.settings,
+                                                                           sig.quantity * sig.max_buy)
+            if block:
+                blocked.append({"symbol": sig.symbol, "reason": block})
                 continue
             target = target_price(sig.max_buy, sig.stop, self.settings.exit.target_risk_multiple, sig.tick_size)
             buys.append(dict(
@@ -211,6 +238,182 @@ class App:
         return {"trade_id": h.trade_id, "symbol": h.symbol, "quantity": h.quantity, "buy_price": h.buy_price,
                 "stop": h.stop, "target": h.target, "price": quote.price if quote else None}
 
+    # --- your plan and the guardrails ------------------------------------------
+
+    def _plan(self):
+        return self.plan_store.current() if self.plan_store else None
+
+    def _account(self, holdings: list[Holding], now: datetime) -> Account:
+        return Account(
+            plan=self._plan(),
+            losses_today=self.journal.losses_on(now.date()),
+            open_risks=tuple(h.open_risk for h in holdings),
+            losses_since_review=max(0.0, -self.journal.net_since_review()),
+            loss_streak=self.journal.loss_streak(),
+            money_in_trades=round(sum(h.quantity * h.buy_price for h in holdings), 2),
+        )
+
+    def _sip(self, now: datetime) -> list[dict]:
+        plan = self._plan()
+        if not sip_due(plan, self.plan_store.months() if self.plan_store else set(), now.date()):
+            return []
+        amount = rupees(plan.sip_amount)
+        return [dict(
+            kind="invest", id="sip|" + month_key(now.date()), **text.sip(amount), why=text.sip_why(amount, plan.sip_day),
+            button={"label": "I invested it", "action": "invested"},
+            confirm={"amount": plan.sip_amount, "month": month_key(now.date()), "month_label": now.strftime("%B %Y")},
+        )]
+
+    def _pause(self, account: Account, now: datetime) -> dict | None:
+        """Why new trades are paused until you review your losses, or None."""
+        guard = self.settings.guard
+        if account.loss_streak >= guard.loss_streak_pause:
+            reason = streak_detail(account.loss_streak, guard.loss_streak_pause)
+        elif is_paused(account.losses_since_review, self.settings.risk):
+            reason = (f"Losses since your last review reached {rupees(account.losses_since_review)}, the "
+                      f"{rupees(self.settings.risk.total_loss_stop)} stop.")
+        else:
+            return None
+        last = self.journal.last_sale_day() or now.date()
+        review_from = np.busday_offset(np.datetime64(last), guard.review_wait_days, roll="forward").astype(date)
+        return {"reason": reason, "review_from": review_from.isoformat(), "can_review": now.date() >= review_from,
+                "min_note": guard.min_review_note_chars}
+
+    def _guard_view(self, account: Account, now: datetime) -> dict:
+        risk, plan = self.settings.risk, account.plan
+        emergency_ok, emergency_detail = emergency_check(plan, self.settings.invest)
+        return {
+            "plan": plan is not None,
+            "emergency": {"ok": emergency_ok, "detail": emergency_detail},
+            "risk_per_trade": risk.risk_per_trade,
+            "daily": {"used": round(account.losses_today + sum(account.open_risks), 2), "limit": risk.daily_loss_limit},
+            "total": {"used": round(account.losses_since_review, 2), "limit": risk.total_loss_stop},
+            "streak": {"count": account.loss_streak, "pause_at": self.settings.guard.loss_streak_pause},
+            "cap": {"in_trades": account.money_in_trades,
+                    "cap": trading_cap(plan, self.settings.invest) if plan else None},
+            "pause": self._pause(account, now),
+        }
+
+    def plan_view(self) -> dict:
+        """Everything the Plan screen shows."""
+        now = self.clock()
+        plan, s = self._plan(), self.settings.invest
+        sips = self.plan_store.sips() if self.plan_store else []
+        months = {x["month"] for x in sips}
+        out = {
+            "mode": "SAMPLE DATA" if self.sample else "LIVE",
+            "sample": self.sample,
+            "plan": None,
+            "rules": {"emergency_months": s.emergency_months, "trading_cap_pct": s.trading_cap_pct,
+                      "index_fund_expense_pct": self.settings.benchmark.index_fund_expense_pct},
+            "fund_points": [point.format(fee=f"{self.settings.benchmark.index_fund_expense_pct:g}")
+                            for point in text.FUND_POINTS],
+            "privacy": text.PLAN_PRIVACY,
+            "sips": sips[:12],
+        }
+        if plan is None:
+            return out
+        emergency_ok, emergency_detail = emergency_check(plan, s)
+        holdings = self.journal.holdings()
+        in_trades = round(sum(h.quantity * h.buy_price for h in holdings), 2)
+        out["plan"] = {**{k: getattr(plan, k) for k in ("monthly_expenses", "emergency_fund", "sip_amount", "sip_day",
+                                                        "index_fund_value", "trading_money")},
+                       "saved_at": plan.saved_at.isoformat() if plan.saved_at else None}
+        out["emergency"] = {"ok": emergency_ok, "detail": emergency_detail, "have": plan.emergency_fund,
+                            "target": emergency_target(plan, s)}
+        out["sip"] = {"due": sip_due(plan, months, now.date()), "next": next_sip_date(plan, months, now.date()).isoformat(),
+                      "streak": sip_streak(months, now.date()), "recorded_total": round(sum(x["amount"] for x in sips), 2),
+                      "this_month": month_key(now.date()) in months, "month": month_key(now.date()),
+                      "month_label": now.strftime("%B %Y")}
+        out["trading"] = {"invested": invested_total(plan), "cap": trading_cap(plan, s), "in_trades": in_trades}
+        return out
+
+    def save_plan(self, values: dict) -> dict:
+        if self.plan_store is None:
+            raise ActionError("There is no place to keep a plan in this session.")
+        try:
+            plan = plan_from_form(values)
+        except PlanError as error:
+            raise ActionError(str(error)) from None
+        self.plan_store.save(plan, self.clock())
+        return {"ok": True, "message": "Saved. Your figures stay on this computer.", "view": self.plan_view()}
+
+    def invested(self, month: str, amount: float) -> dict:
+        now = self.clock()
+        plan = self._plan()
+        if plan is None:
+            raise ActionError("Fill in your plan first.")
+        if month != month_key(now.date()):
+            raise ActionError("Only this month's SIP can be recorded.")
+        if not math.isfinite(amount) or amount <= 0:
+            raise ActionError("Enter the amount you invested, above ₹0.")
+        if not self.plan_store.record_sip(month, round(amount, 2), now):
+            raise ActionError("This month's SIP is already recorded.")
+        streak = sip_streak(self.plan_store.months(), now.date())
+        return {"ok": True, "message": f"Recorded: {rupees(amount)} invested for {now.strftime('%B %Y')}. "
+                                       f"{streak} {'month' if streak == 1 else 'months'} in a row."}
+
+    def check_view(self) -> dict:
+        """The Check a trade screen before you fill it in: your limits, the sources and recent checks."""
+        now = self.clock()
+        account = self._account(self.journal.holdings(), now)
+        return {"mode": "SAMPLE DATA" if self.sample else "LIVE", "sample": self.sample,
+                "sources": SOURCES, "symbols": sorted(w["symbol"] for w in self.watchlist),
+                "guard": self._guard_view(account, now), "recent": self.journal.checks()}
+
+    def check_trade(self, values: dict) -> dict:
+        now = self.clock()
+        try:
+            idea = idea_from_form(values)
+        except IdeaError as error:
+            raise ActionError(str(error)) from None
+        holdings = self.journal.holdings()
+        quotes = {s.signal.symbol: self.prices.latest(s.signal.symbol) for s in self.setups}
+        buys, _, _ = self._buys(holdings, quotes, now, self._account(holdings, now))
+        app_buys = {b["confirm"]["symbol"] for b in buys}
+        verdict = check_idea(idea, self._account(holdings, now), self.settings,
+                             {w["symbol"] for w in self.watchlist}, app_buys)
+        failed = [c.name for c in verdict.checks if c.result == "fail"]
+        self.journal.record_check(idea.symbol, idea.source, idea.buy_price, idea.stop, idea.quantity, verdict.title,
+                                  failed, now)
+        return {"idea": vars(idea), "title": verdict.title, "summary": verdict.summary, "allowed": verdict.allowed,
+                "checks": [vars(c) for c in verdict.checks], "money": verdict.money,
+                "loss_at_stop": verdict.loss_at_stop, "charges": verdict.charges,
+                "max_quantity": verdict.max_quantity, "can_record": 0 < idea.stop < idea.buy_price}
+
+    def placed(self, values: dict) -> dict:
+        """Record a trade you placed from a checked idea, so Today tracks its exit and the limits count it."""
+        now = self.clock()
+        try:
+            idea = idea_from_form(values)
+        except IdeaError as error:
+            raise ActionError(str(error)) from None
+        if not 0 < idea.stop < idea.buy_price:
+            raise ActionError("A trade needs a stop-loss below the buy price before it can be recorded.")
+        tick = self.settings.data.default_tick_size
+        target = target_price(idea.buy_price, idea.stop, self.settings.exit.target_risk_multiple, tick)
+        trade_id = f"{idea.source}|{idea.symbol}|{now.isoformat(timespec='seconds')}"
+        self.journal.record_buy(trade_id, idea.symbol, idea.quantity, idea.buy_price, idea.stop, target, now)
+        return {"ok": True, "message": f"Recorded: bought {idea.quantity} {idea.symbol} at {rupees(idea.buy_price)}. "
+                                       f"Place the stop-loss at {rupees(idea.stop)} now if it is not in yet. Target "
+                                       f"{rupees(target)}, or sell after {self.settings.exit.max_holding_days} "
+                                       "trading days. Today tracks it from now on."}
+
+    def reviewed(self, note: str) -> dict:
+        now = self.clock()
+        pause = self._pause(self._account(self.journal.holdings(), now), now)
+        if pause is None:
+            raise ActionError("Nothing to review: trading is not paused.")
+        note = (note or "").strip()
+        if len(note) < pause["min_note"]:
+            raise ActionError(f"Write at least {pause['min_note']} characters about what went wrong.")
+        if not pause["can_review"]:
+            raise ActionError(f"You can review from {pause['review_from']}, the next trading day after your last sale. "
+                              "A night's gap helps the review be a real one.")
+        self.journal.record_review(note, now)
+        return {"ok": True, "message": "Review noted in your journal. The pause is lifted; the loss limits start again "
+                                       "from now."}
+
     # --- actions -----------------------------------------------------------
 
     def bought(self, setup_id: str, price: float, quantity: int) -> dict:
@@ -224,9 +427,13 @@ class App:
         if not sig.trigger < price <= sig.max_buy:
             raise ActionError(f"The rules allow buying only above {rupees(sig.trigger)} and up to {rupees(sig.max_buy)}.")
         planned = quantity * (price - sig.stop)
-        limit = self._limits(planned, self.journal.holdings(), now)
+        holdings = self.journal.holdings()
+        limit = self._limits(planned, holdings, now)
         if not limit.allowed:
             raise ActionError(limit.reason)
+        block = account_block(self._account(holdings, now), self.settings, quantity * price)
+        if block:
+            raise ActionError(block)
         target = target_price(price, sig.stop, self.settings.exit.target_risk_multiple, sig.tick_size)
         self.journal.record_buy(setup_id, sig.symbol, quantity, price, sig.stop, target, now)
         return {"ok": True, "message": f"Recorded: bought {quantity} {sig.symbol} at {rupees(price)}. "

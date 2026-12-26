@@ -25,6 +25,9 @@ trade" is a normal result.
   that show pass or fail per rule.
 - **Stage 3 of 6 built:** the screens, on this computer only. It counts as done
   once you have clicked through the buy, skip, sell and stale-data paths.
+- **Your plan and guardrails built:** a monthly SIP into a Nifty 50 index fund
+  as the default answer, an emergency-fund check, a cap on trading money, a
+  check for any trade idea, and a pause after losses until you review them.
 
 No rule has passed its tests, so with real data the app says "Nothing to do
 now". In every test, holding a Nifty 50 index fund did better after costs and
@@ -70,13 +73,22 @@ python3 -m venv .venv
 .venv/bin/python -m tradeguide.web            # your data
 ```
 
-Open http://127.0.0.1:8420. The top bar switches between three screens:
+Open http://127.0.0.1:8420. The top bar switches between five screens:
 
-- **Today** (`/`): the one instruction to act on now, your holdings with where
-  the price sits between stop and target, upcoming setups and the watchlist. In
-  a narrow window (about 420 px, beside Angel One) it becomes a single column
-  with the instruction first. "I bought it" and "I sold it" open a form that
-  checks the price and quantity against the rules before recording.
+- **Today** (`/`): the one instruction to act on now (including your monthly
+  SIP when it is due), your holdings with where the price sits between stop
+  and target, a "Before you trade" card with your limits, upcoming setups and
+  the watchlist. In a narrow window (about 420 px, beside Angel One) it becomes
+  a single column with the instruction first. "I bought it", "I sold it" and
+  "I invested it" open a form that checks what you enter before recording.
+- **Plan** (`/plan`): your emergency fund against 6 months of expenses, your
+  monthly SIP and its record, your trading money cap, and what to look for in
+  an index fund. Your figures are kept in `data/plan.sqlite`, never in the
+  project's files.
+- **Check a trade** (`/check`): for any trade idea that is not on the Today
+  screen. Every check is shown with its reason, and the verdict is "Don't
+  trade" or "Within your limits, but no tested rule supports it". It never says
+  "buy". A trade you place anyway can be recorded, so the limits count it.
 - **Charts and journal** (`/detail`): a searchable watchlist, the candle chart
   with support, resistance, trigger, stop and target (point at a day, or focus
   the chart and use the arrow keys, to read its prices; the same prices are in
@@ -113,6 +125,7 @@ made-up prices; the momentum page shows only the test results above.
 .venv/bin/python -m tradeguide.data status    # what is stored
 .venv/bin/python -m tradeguide.backtest       # development period report, in reports/
 .venv/bin/python -m tradeguide.data delete    # remove all stored Angel One data
+.venv/bin/python -m tradeguide.data delete --plan   # remove your plan's figures and SIP records
 ```
 
 Development studies (never the untouched period):
@@ -179,13 +192,15 @@ returns and 50 completed trades instead of 100 trades.
 | `src/tradeguide/levels.py` | Support and resistance from swing touches |
 | `src/tradeguide/patterns.py` | Breakout and hammer at support, with every rule checked |
 | `src/tradeguide/risk.py` | Tick rounding, quantity, target, daily and total limits |
+| `src/tradeguide/invest.py` | Your plan: emergency fund, SIP schedule, trading money cap |
+| `src/tradeguide/guard.py` | The checks for a trade idea, and the plan's blocks on the app's own buys |
 | `src/tradeguide/engine.py` | The one rule engine shared by backtest and live |
 | `src/tradeguide/situation.py` | Situation-based logic: classify the stock, find setups, run every check in order |
 | `src/tradeguide/candles.py` | Loading and checking daily candles |
 | `src/tradeguide/demo.py` | Prints what the rules find in the sample data |
 | `src/tradeguide/data/` | SmartAPI login and candles, instrument list, watchlist, SQLite store, split and bonus adjustment |
 | `src/tradeguide/backtest/` | Charges, trade simulation, loss limits, summary figures, the report |
-| `src/tradeguide/web/` | The screens: advice order, journal, prices and staleness, text templates, local server, static pages |
+| `src/tradeguide/web/` | The screens: advice order, journal, your plan's storage, prices and staleness, text templates, local server, static pages |
 | `config/corporate_actions.csv` | Your corrections for splits, bonuses and other price gaps |
 | `sample_data/` | Made-up candles from `scripts/make_sample_data.py` |
 | `tests/` | Unit tests, run on every push by `.github/workflows/tests.yml` |
